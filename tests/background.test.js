@@ -140,11 +140,14 @@ function createBackground({
   vm.runInContext(`${sharedSource}\nglobalThis.__shared = {
     REPLY_VOICE_CUES,
     POST_VOICE_CUES,
+    REWRITE_VOICE_CUES,
     DEFAULT_VOICE_PERSONA,
     DEFAULT_VOICE_RULES,
     EXAMPLES_CAVEAT,
     POST_OUTPUT_INSTRUCTION,
     POST_CLOSER_INSTRUCTION,
+    REWRITE_USER_INSTRUCTION,
+    REWRITE_OUTPUT_INSTRUCTION,
     NUDGE_INSTRUCTIONS,
     EXAMPLE_CHAR_BUDGET,
     MAX_EXAMPLE_TURNS,
@@ -156,6 +159,7 @@ function createBackground({
       isXOriginPattern,
       generateReply,
       generatePost,
+      rewriteReply,
       generateVoice,
     };`,
     context
@@ -355,6 +359,75 @@ test('generatePost sends post examples as turns and uses only the post cues', as
   assert.ok(finalUser.includes('A rough note'));
   assert.ok(finalUser.includes(env.shared.POST_OUTPUT_INSTRUCTION));
   assert.ok(finalUser.includes(env.shared.POST_CLOSER_INSTRUCTION));
+});
+
+test('rewriteReply uses the draft as the source and the post as context', async () => {
+  const env = createBackground({
+    storage: defaultStorage({
+      xbBuddyReplyExamples: 'Post: A post.\nReply: A reply.',
+    }),
+    responses: ['Polished reply.'],
+  });
+
+  const reply = await env.bg.rewriteReply('My rough reply.', 'The original post.');
+
+  assert.equal(reply, 'Polished reply.');
+  const body = env.requests[0].body;
+  assert.ok(body.messages[0].content.includes(env.shared.REWRITE_VOICE_CUES));
+  assert.ok(!body.messages[0].content.includes(env.shared.REPLY_VOICE_CUES));
+  assert.ok(!body.messages[0].content.includes(env.shared.POST_VOICE_CUES));
+  assert.ok(body.messages[0].content.includes(env.shared.EXAMPLES_CAVEAT));
+
+  // system + one example pair + user
+  assert.equal(body.messages.length, 4);
+  assert.equal(body.messages[2].content, 'A reply.');
+  const finalUser = body.messages[3].content;
+  assert.ok(finalUser.startsWith(env.shared.REWRITE_USER_INSTRUCTION));
+  assert.ok(finalUser.includes('My rough reply.'));
+  assert.ok(finalUser.includes('The original post.'));
+  assert.ok(finalUser.includes(env.shared.REWRITE_OUTPUT_INSTRUCTION));
+  assert.ok(!finalUser.includes('Length:'));
+});
+
+test('rewriteReply works without post context and appends nudges', async () => {
+  const env = createBackground({
+    storage: defaultStorage({ xbBuddyReplyExamples: '' }),
+    responses: ['Polished reply.'],
+  });
+
+  await env.bg.rewriteReply('My rough reply.', '', 'shorter');
+
+  const body = env.requests[0].body;
+  assert.equal(body.messages.length, 2);
+  const finalUser = body.messages[1].content;
+  assert.ok(!finalUser.includes('The post I am replying to:'));
+  assert.ok(finalUser.includes('Make it noticeably shorter.'));
+});
+
+test('rewriteReply rejects an empty draft without calling the model', async () => {
+  const env = createBackground({
+    storage: defaultStorage(),
+    responses: ['Unused.'],
+  });
+
+  await assert.rejects(() => env.bg.rewriteReply('   ', 'A post.'), /No draft to rewrite/);
+  assert.equal(env.requests.length, 0);
+});
+
+test('xb:rewrite-reply returns the cleaned reply through the message handler', async () => {
+  const env = createBackground({
+    storage: defaultStorage({ xbBuddyReplyExamples: '' }),
+    responses: ['A clean rewrite.'],
+  });
+
+  const response = await sendMessage(env, {
+    type: 'xb:rewrite-reply',
+    draft: 'A rough reply.',
+    postText: 'A post.',
+  });
+
+  assert.equal(response.ok, true);
+  assert.equal(response.reply, 'A clean rewrite.');
 });
 
 test('oversized custom examples are trimmed to the few-shot budget', async () => {

@@ -25,7 +25,7 @@
 - **Backup.** Export keywords, toggles, glow color, feed rules, reply length, persona, style toggles, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings to a JSON file, and import them on another browser.
 - **Right-click capture.** Select a word or hashtag on X and add it to either list from the context menu, with a toast confirming the add.
 - **Your voice.** A short Persona plus style toggles (casing, emojis, hashtags, exclamation marks) is added to every reply and every drafted post. The built-in starter is casual and practical: concrete details, honest tradeoffs, no hype, and no AI filler. Post and Reply Examples are style references sent as few-shot turns, and **Generate Voice from My Tweets** fills your Persona and toggles from your own writing. An optional Advanced rules block adds anti-slop guidance; dashes, Markdown, and (when off) hashtags are cleaned in code.
-- **Magic Reply with tones.** Open a reply, pick a tone (Generic, Agree, Connect, Disagree, Funny, or Informative), and your local model writes a draft straight into the composer. Each tone is a short instruction layered on your Persona and rules. Add your own tones, hide ones you do not use, and steer a draft with **Retry**, **Shorter**, **More casual**, or **Ask a question** after it lands. A Reply Length slider keeps drafts short, lets them run longer, or hands the length choice to the model. You can edit the draft before posting.
+- **Magic Reply with tones.** Open a reply, pick a tone (Generic, Agree, Connect, Disagree, Funny, or Informative), and your local model writes a draft straight into the composer. Each tone is a short instruction layered on your Persona and rules. Already typed something? Choose **Rewrite my draft** in the same menu to polish your own reply instead. Add your own tones, hide ones you do not use, and steer a draft with **Retry**, **Shorter**, **More casual**, or **Ask a question** after it lands. A Reply Length slider keeps drafts short, lets them run longer, or hands the length choice to the model. You can edit the draft before posting.
 - **Draft Post.** In the home or profile compose box, or the compose window, type a rough idea and click **✨ Draft Post**. Your model rewrites it into one post in your voice. Edit it, then post; it never posts for you.
 - **Local LLM settings.** Point Magic Reply and Draft Post at any OpenAI-compatible server on `localhost` or `127.0.0.1`, choose the model, and tune temperature, max reply tokens, timeout, and thinking. An optional API key is supported.
 - **Stays local.** No accounts and no tracking. Most local servers need no API key; if yours does, it stays in Chrome's local storage. Your keywords, posts, and reply notes go to the model on your computer and nowhere else.
@@ -165,11 +165,13 @@ The Server URL must be `localhost` or `127.0.0.1`. Include the port; the extensi
 
 1. Open a post's reply dialog, or open the post detail page
 2. Click **✨ Magic Reply** next to the send button
-3. Choose a tone: **Generic**, **Agree**, **Connect**, **Disagree**, **Funny**, or **Informative**
+3. Choose a tone: **Generic**, **Agree**, **Connect**, **Disagree**, **Funny**, or **Informative**, or choose **Rewrite my draft** to polish a reply you already typed
 4. Wait a moment while your model writes
 5. Edit the draft if you want, then post it
 
 The reply goes into the composer, not straight to X. You always get the final say. Replies stay warm and on the poster's side. The one exception is **Disagree**, which offers a friendly counterpoint.
+
+**Rewrite my draft** is for a reply you already wrote. It rewrites your text in your voice instead of answering the post from scratch, keeping your point, facts, opinion, and tone. It does not apply Reply Length; use **Shorter** or **More casual** on the nudge pills if you want it tighter. If the composer is empty, the button says **Write a draft first** and sends no request.
 
 **Connect** is for posts that invite people to connect or ask what you are building. It names the specific project or detail from the post, offers to connect, and asks one short question about that detail, without pitching or making up details about your work. The built-in instruction ends the reply with a question mark and uses plain punctuation. You can edit the draft to add your own project before posting.
 
@@ -189,7 +191,7 @@ Draft Post uses the same local model and the same **Persona** and rules as Magic
 2. Under **Reply Length**, drag the slider between **Shorter** and **Auto**
 3. The readout shows the current target, for example `Balanced · up to 2 sentences, 25 words max`
 
-The setting applies to replies only, including tone instructions you edit. Draft Post takes its length from your Persona and post cues. **Balanced** is the default because the shorter setting leaves no room for Connect or Informative replies. Shorter settings produce fewer words and fewer follow-up sentences. **Auto** is the far-right choice: it skips the fixed word and sentence caps and lets the model choose the length from the post. It is saved as soon as you release the slider and is included in Export All / Import.
+The setting applies to generated replies, including tone instructions you edit. **Rewrite my draft** keeps the length of your draft, and Draft Post takes its length from your Persona and post cues. **Balanced** is the default because the shorter setting leaves no room for Connect or Informative replies. Shorter settings produce fewer words and fewer follow-up sentences. **Auto** is the far-right choice: it skips the fixed word and sentence caps and lets the model choose the length from the post. It is saved as soon as you release the slider and is included in Export All / Import.
 
 ### Set up your voice
 
@@ -243,10 +245,11 @@ Each tone's instruction is saved separately and added after your Persona and rul
 | A negative keyword is not hiding anything | Check that the negative toggle is on. Matching is whole-word, so `crypto` does not match `cryptocurrency`; add the longer form as its own keyword. A post whose text has not fully loaded, or is still collapsed behind **Show more**, may only be evaluated once. |
 | A feed rule does nothing | Check the **Feed Rules** toggle and the master toggle. `fewer than` and `more than` are strict; `between` includes both ends. Posts whose count X does not expose are left alone, and follower and following rules need the post data. A hide rule wins over a highlight rule. X Buddy reattaches to open tabs automatically; if a tab still looks stale after an extension update, refresh it. |
 | Follower or following rules stopped working | X may have changed how it stores post data. Comments, likes, and reposts can still use the counts visible on the page; follower and following rules need the post data. Reload the extension and check for an update. |
-| Replies are too long or too short | Move **Reply Length** in **Settings** left or right. It applies to replies only, including custom tone instructions, and overrides sentence limits written into an instruction. **Auto** lets the model choose, so pick a fixed level if its choice is off. Draft Post ignores it; adjust **Your Persona** and **Post Examples** instead. |
+| Replies are too long or too short | Move **Reply Length** in **Settings** left or right. It applies to generated replies, including custom tone instructions, and overrides sentence limits written into an instruction. **Auto** lets the model choose, so pick a fixed level if its choice is off. **Rewrite my draft** keeps your draft's length, and Draft Post ignores the slider; adjust **Your Persona** and **Post Examples** instead. |
 | Magic Reply button is missing | X may have switched your account to their new web layout. This version supports the classic layout. See the status below. |
 | Draft Post button is missing | Open the home or profile compose box first; the button appears once the editable composer is open. X Buddy reattaches automatically after an extension reload; if it is still missing, refresh x.com. If Magic Reply works but Draft Post does not, the send button may not look like a `Post` button in your layout. |
 | Draft Post says **Add an idea first** | Type a rough idea or topic in the composer before clicking the button. An empty composer is not sent to the model. |
+| Rewrite my draft says **Write a draft first** | Type the reply you want polished in the composer before choosing the action. An empty composer is not sent to the model. |
 | A Persona or style change did not apply | Click **Save Voice**. The next request uses it; no extension reload is needed. If it still looks unchanged, check the service worker console for a storage error. |
 | Draft Post does not sound like my examples | Put a few of your own short posts in **Post Examples**, and keep **Your Persona** specific: who you are, how you sound, and the rules you care about. Remove rules that do not fit your writing. Very long voices can be truncated. |
 | Replies or drafts sound generic | Edit **Your Persona** to describe you and your topics, and add a few of your own posts to **Post Examples** or **Reply Examples**. The built-in voice is a starter, not a fixed style. |
@@ -267,7 +270,8 @@ Each tone's instruction is saved separately and added after your Persona and rul
 - **Starter Reply Examples.** Four new Post/Reply pairs show the reply voice and are sent as real few-shot turns. Post Examples work the same way for Draft Post, capped at six turns and about 2,400 characters so a long custom set cannot crowd out the post on a 4k–8k model.
 - **Generate Voice from My Tweets.** Paste 5 to 10 of your own posts or replies and your local model suggests a Persona and style.
 - **Custom reply tones.** Add, edit, hide, and delete tones instead of being limited to the six built-ins. Deleting the selected tone falls back to Generic or the first visible built-in tone.
-- **Nudge pills.** After Magic Reply or Draft Post inserts a draft, retry it, shorten it, make it more casual, or end it with a question in one click.
+- **Nudge pills.** After Magic Reply, Rewrite my draft, or Draft Post inserts a draft, retry it, shorten it, make it more casual, or end it with a question in one click.
+- **Rewrite my draft.** The Magic Reply menu can polish a reply you already typed in your voice, keeping your point and roughly your length instead of answering the post from scratch.
 - **Cleaner output.** Em/en dashes, Markdown, and hashtags (when off) are removed deterministically, while CLI flags (`--flag`), hyphenated technical terms, and negative numbers are left alone. A generated draft that uses a banned stock phrase gets one rewrite, then a clean strip.
 - **Config version 6.** Export/import carries the new fields; version 5 files still import their voice as the Persona and keep any custom tones already on this browser.
 
@@ -284,6 +288,7 @@ X Buddy is an early build. What is done and what is next:
 - [x] Full-config export/import
 - [x] Right-click keyword capture
 - [x] Magic Reply with a local model
+- [x] Rewrite my draft in the Magic Reply menu
 - [x] Persona, style toggles, and editable anti-slop rules
 - [x] Post and reply examples as few-shot turns
 - [x] Generate Voice from My Tweets
@@ -303,7 +308,7 @@ X started testing a new web layout for logged-in users in late 2026. It removes 
 - Feed rules read follower, following, comment, like, and repost counts from the post data X already loaded. They add no permissions and make no extra requests.
 - It can talk to `x.com`, `twitter.com`, and the local LLM server you configure (`localhost` or `127.0.0.1` only). That is it.
 - Your keyword lists, feed rules, reply length, Persona, style toggles, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings live in Chrome's local storage. The optional API key is stored there in plain text and is excluded from exports. The voice settings and examples are included in exports.
-- Posts, reply notes, your voice settings, and any samples you paste into **Generate Voice from My Tweets** are sent to your own model server. Nothing is sent to us, and there is no analytics or remote code.
+- Posts, reply notes, reply drafts you rewrite, your voice settings, and any samples you paste into **Generate Voice from My Tweets** are sent to your own model server. Nothing is sent to us, and there is no analytics or remote code.
 
 ## License
 

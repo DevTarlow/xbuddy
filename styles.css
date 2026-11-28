@@ -162,6 +162,12 @@
   background: rgba(0, 255, 65, 0.2);
 }
 
+.magic-reply-dropdown-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: #2a2d35;
+}
+
 /* --- Nudge Pills --- */
 .xb-nudge-bar {
   position: fixed;

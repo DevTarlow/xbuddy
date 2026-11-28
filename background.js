@@ -314,6 +314,37 @@ async function generatePost(note, nudgeId) {
   });
 }
 
+// Rewrite the reply the user already typed. This is the Magic Reply menu's
+// Rewrite my draft action: the draft is the source, the post is context, and
+// Reply Length does not apply because the draft's own length is kept.
+async function rewriteReply(draft, postText, nudgeId) {
+  const source = String(draft || '').trim().slice(0, REWRITE_LIMITS.maxDraftLength);
+  if (!source) throw new Error('No draft to rewrite');
+
+  const settings = await resolveLlmSettings();
+  if (!settings.model) {
+    throw new Error('No model selected — choose one in Settings');
+  }
+
+  const [voice, replyExamples] = await Promise.all([loadVoiceConfig(), loadReplyExamples()]);
+  const turns = toMessageTurns(parseReplyExamples(replyExamples));
+  const systemPrompt = withExamplesCaveat(composeRewriteSystemPrompt(voice), turns);
+  const userPrompt = composeRewriteUserPrompt(
+    source,
+    String(postText || '').trim().slice(0, REWRITE_LIMITS.maxPostLength),
+    nudgeId
+  );
+
+  return completeCleanText({
+    settings,
+    systemPrompt,
+    userPrompt,
+    turns,
+    clean: cleanReply,
+    cleanOptions: { allowHashtags: voice.style.hashtags === 'allow' },
+  });
+}
+
 async function generateVoice(samples) {
   const text = String(samples || '').trim().slice(0, VOICE_GENERATION_LIMITS.maxSamplesLength);
   if (!text) throw new Error('Paste a few of your posts first');
@@ -781,6 +812,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'xb:generate-post') {
     generatePost(message.note, message.nudge)
       .then((post) => sendResponse({ ok: true, post }))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || 'LLM request failed' }));
+    return true; // async response
+  }
+
+  if (message?.type === 'xb:rewrite-reply') {
+    rewriteReply(message.draft, message.postText, message.nudge)
+      .then((reply) => sendResponse({ ok: true, reply }))
       .catch((err) => sendResponse({ ok: false, error: err?.message || 'LLM request failed' }));
     return true; // async response
   }

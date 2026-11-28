@@ -58,8 +58,14 @@ const EXPORTS = [
   'parseReplyExamples',
   'composeReplySystemPrompt',
   'composePostSystemPrompt',
+  'composeRewriteSystemPrompt',
   'composeReplyUserPrompt',
   'composePostUserPrompt',
+  'composeRewriteUserPrompt',
+  'REWRITE_VOICE_CUES',
+  'REWRITE_USER_INSTRUCTION',
+  'REWRITE_OUTPUT_INSTRUCTION',
+  'REWRITE_LIMITS',
   'cleanReply',
   'cleanPost',
   'normalizeDashes',
@@ -145,6 +151,9 @@ test('the new default text avoids em and en dashes', () => {
     S.POST_USER_INSTRUCTION,
     S.POST_OUTPUT_INSTRUCTION,
     S.POST_CLOSER_INSTRUCTION,
+    S.REWRITE_VOICE_CUES,
+    S.REWRITE_USER_INSTRUCTION,
+    S.REWRITE_OUTPUT_INSTRUCTION,
     S.EXAMPLES_CAVEAT,
     S.VOICE_FROM_SAMPLES_SYSTEM,
     S.VOICE_FROM_SAMPLES_USER,
@@ -422,6 +431,43 @@ test('composeReplyUserPrompt and composePostUserPrompt append nudges last', () =
   assert.ok(plainPost.trim().endsWith(S.POST_CLOSER_INSTRUCTION));
 
   const invalid = S.composeReplyUserPrompt('A post.', 3, 'not-a-nudge');
+  assert.ok(!invalid.includes('Write a different version'));
+});
+
+test('composeRewriteSystemPrompt keeps the voice and swaps reply cues for rewrite cues', () => {
+  const prompt = S.composeRewriteSystemPrompt({});
+
+  assert.ok(prompt.startsWith(S.DEFAULT_VOICE_PERSONA));
+  assert.ok(prompt.includes(S.formatVoiceStyle({})));
+  assert.ok(prompt.includes(S.DEFAULT_VOICE_RULES));
+  assert.ok(prompt.includes(S.REWRITE_VOICE_CUES));
+  assert.ok(!prompt.includes(S.REPLY_VOICE_CUES));
+  assert.ok(!prompt.includes(S.POST_VOICE_CUES));
+  for (const tone of S.TONES) {
+    assert.ok(!prompt.includes(tone.direction), `${tone.id} direction must not leak in`);
+  }
+
+  const noRules = S.composeRewriteSystemPrompt({ rules: '', rulesEnabled: false });
+  assert.ok(!noRules.includes(S.DEFAULT_VOICE_RULES));
+  assert.ok(noRules.includes(S.REWRITE_VOICE_CUES));
+});
+
+test('composeRewriteUserPrompt puts the draft first and appends post context and nudges', () => {
+  const prompt = S.composeRewriteUserPrompt('My rough reply.', 'The original post.', 'shorter');
+
+  assert.ok(prompt.startsWith(S.REWRITE_USER_INSTRUCTION));
+  assert.ok(prompt.includes('My draft:\n\nMy rough reply.'));
+  assert.ok(prompt.includes('The post I am replying to:\n\nThe original post.'));
+  assert.ok(prompt.includes(S.REWRITE_OUTPUT_INSTRUCTION));
+  assert.ok(prompt.trim().endsWith('Make it noticeably shorter. Cut filler and keep only the sharpest detail.'));
+  assert.ok(prompt.indexOf('My rough reply.') < prompt.indexOf('The original post.'));
+  assert.ok(!prompt.includes('Length:'));
+
+  const noPost = S.composeRewriteUserPrompt('My rough reply.');
+  assert.ok(!noPost.includes('The post I am replying to:'));
+  assert.ok(noPost.trim().endsWith(S.REWRITE_OUTPUT_INSTRUCTION));
+
+  const invalid = S.composeRewriteUserPrompt('My rough reply.', '', 'not-a-nudge');
   assert.ok(!invalid.includes('Write a different version'));
 });
 

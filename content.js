@@ -1254,6 +1254,24 @@ function createToneMenu(dialog, trigger) {
   menu.style.top = `${rect.bottom + 4}px`;
   menu.style.zIndex = '2147483647';
 
+  const rewriteItem = document.createElement('button');
+  rewriteItem.type = 'button';
+  rewriteItem.className = 'magic-reply-dropdown-item';
+  rewriteItem.textContent = 'Rewrite my draft';
+  rewriteItem.title = 'Rewrite the reply you already typed in your voice';
+  rewriteItem.setAttribute('role', 'menuitem');
+  rewriteItem.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeToneMenu();
+    handleRewriteReplyClick(trigger, dialog);
+  });
+  menu.appendChild(rewriteItem);
+
+  const divider = document.createElement('div');
+  divider.className = 'magic-reply-dropdown-divider';
+  divider.setAttribute('role', 'separator');
+  menu.appendChild(divider);
+
   for (const tone of activeTones) {
     const item = document.createElement('button');
     item.type = 'button';
@@ -1425,6 +1443,88 @@ async function handleMagicReplyClick(btn, dialog, toneId) {
 }
 
 // ===================================================================
+//  REWRITE DRAFT HANDLER
+//  The Magic Reply menu action: polish the reply the user already typed
+//  instead of writing a new reply from the post.
+// ===================================================================
+
+async function handleRewriteReplyClick(btn, dialog) {
+  if (!enabled) return;
+  removeNudgeBar();
+  if (btn._resetTimer) {
+    clearTimeout(btn._resetTimer);
+    btn._resetTimer = null;
+  }
+
+  const originalText = btn.textContent;
+  const textarea = dialog.querySelector('div[contenteditable="true"]');
+  const draft = textarea ? readComposerText(textarea) : '';
+
+  if (!draft) {
+    btn.textContent = '✨ Write a draft first';
+    btn.classList.add('failed');
+    if (textarea) textarea.focus();
+    scheduleReset(btn, originalText, 2000);
+    return;
+  }
+
+  // Post context is optional here: the draft is the source, and the user may
+  // be polishing a reply on a surface where the post text is not exposed.
+  const postText = findReplyContextText(dialog);
+
+  btn.textContent = '✨ Rewriting…';
+  btn.disabled = true;
+  btn.classList.remove('failed');
+
+  try {
+    const reply = await generateReplyRewrite(draft, postText);
+
+    // The master toggle may have paused the extension while the LLM was working.
+    if (!enabled) return;
+
+    // React may have replaced the composer while the request was in flight.
+    const current = dialog.querySelector('div[contenteditable="true"]') || textarea;
+    if (!current.isConnected) throw new Error('Composer closed — try again');
+
+    const filled = await insertTextIntoComposer(current, reply);
+    if (!filled) throw new Error('Could not fill the reply box');
+
+    // Store the original draft so every nudge rewrites that, not the output.
+    showNudgeBar(dialog, {
+      mode: 'reply',
+      toneId: null,
+      sourceText: postText,
+      rewriteDraft: draft,
+    });
+
+    btn.textContent = '✨ Rewritten ✓';
+    scheduleReset(btn, originalText, 2000);
+  } catch (err) {
+    console.warn('[X Buddy] Rewrite error:', err);
+    btn.textContent = `✨ Failed — ${err.message || 'Error'}`;
+    btn.classList.add('failed');
+    scheduleReset(btn, originalText, 3000);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function readComposerText(textarea) {
+  const textNode = textarea.querySelector('[data-text="true"]') || textarea;
+  return (textNode.innerText || textNode.textContent || '').trim();
+}
+
+// Only the tweet text that belongs to the composer's reply target. The generic
+// extractPostText() fallback can pick up dialog UI labels, which would confuse a
+// rewrite, so it is intentionally not used here.
+function findReplyContextText(dialog) {
+  const directText = dialog.querySelector('[data-testid="tweetText"]');
+  const direct = (directText?.textContent || '').trim();
+  if (direct) return direct;
+  return findTweetTextBefore(dialog).trim();
+}
+
+// ===================================================================
 //  DRAFT POST HANDLER
 // ===================================================================
 
@@ -1447,8 +1547,7 @@ async function handleDraftPostClick(btn, container) {
 
   // X's Draft.js composer puts the typed text in [data-text="true"]; reading
   // that node avoids picking up the empty-composer placeholder.
-  const textNode = textarea.querySelector('[data-text="true"]') || textarea;
-  const note = (textNode.innerText || textNode.textContent || '').trim();
+  const note = readComposerText(textarea);
   if (!note) {
     btn.textContent = '✨ Add an idea first';
     btn.classList.add('failed');
@@ -1646,9 +1745,14 @@ async function handleNudgeClick(nudgeId) {
   setNudgeBusy(bar, true, nudgeId);
 
   try {
-    const text = state.mode === 'reply'
-      ? await generateReply(state.sourceText, state.toneId, nudgeId)
-      : await generatePost(state.sourceText, nudgeId);
+    let text;
+    if (state.rewriteDraft) {
+      text = await generateReplyRewrite(state.rewriteDraft, state.sourceText, nudgeId);
+    } else if (state.mode === 'reply') {
+      text = await generateReply(state.sourceText, state.toneId, nudgeId);
+    } else {
+      text = await generatePost(state.sourceText, nudgeId);
+    }
 
     // The master toggle may have paused the extension while the LLM worked.
     if (!enabled) return;
@@ -1771,6 +1875,28 @@ async function generatePost(note, nudgeId) {
   const post = String(response.post || '').trim();
   if (!post) throw new Error('Empty response from LLM');
   return post;
+}
+
+async function generateReplyRewrite(draft, postText, nudgeId) {
+  // Same proxying reason as generateReply: localhost is reachable from the
+  // service worker, not from the page's content script.
+  let response;
+  try {
+    response = await chrome.runtime.sendMessage({
+      type: 'xb:rewrite-reply',
+      draft,
+      postText,
+      nudge: nudgeId,
+    });
+  } catch {
+    throw new Error('Background unavailable — reload the extension');
+  }
+  if (!response || !response.ok) {
+    throw new Error(response?.error || 'LLM request failed');
+  }
+  const reply = String(response.reply || '').trim();
+  if (!reply) throw new Error('Empty response from LLM');
+  return reply;
 }
 
 function waitForContentEditable(parent, timeoutMs) {
