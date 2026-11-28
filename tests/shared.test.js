@@ -66,6 +66,8 @@ const EXPORTS = [
   'REWRITE_USER_INSTRUCTION',
   'REWRITE_OUTPUT_INSTRUCTION',
   'REWRITE_LIMITS',
+  'PROMPT_BUDGET',
+  'fitRewriteContent',
   'cleanReply',
   'cleanPost',
   'normalizeDashes',
@@ -469,6 +471,56 @@ test('composeRewriteUserPrompt puts the draft first and appends post context and
 
   const invalid = S.composeRewriteUserPrompt('My rough reply.', '', 'not-a-nudge');
   assert.ok(!invalid.includes('Write a different version'));
+});
+
+test('fitRewriteContent keeps a normal draft and post untouched', () => {
+  const fitted = S.fitRewriteContent('My rough reply.', 'The original post.');
+
+  assert.equal(fitted.draft, 'My rough reply.');
+  assert.equal(fitted.post, 'The original post.');
+});
+
+test('fitRewriteContent trims the post before the draft so the request fits the budget', () => {
+  const overhead = S.PROMPT_BUDGET.maxCharacters - 2000;
+  const draft = 'Draft sentence. '.repeat(50).trim();
+  const post = 'Post sentence. '.repeat(200).trim();
+
+  const fitted = S.fitRewriteContent(draft, post, overhead);
+
+  assert.equal(fitted.draft, draft);
+  assert.ok(fitted.post.length > 0);
+  assert.ok(fitted.post.length < post.length);
+  assert.ok(fitted.post.split(' ').every((word) => word === 'Post' || word === 'sentence.'));
+  assert.ok(!fitted.post.endsWith(' '));
+  const prompt = S.composeRewriteUserPrompt(fitted.draft, fitted.post);
+  assert.ok(prompt.length + overhead <= S.PROMPT_BUDGET.maxCharacters);
+});
+
+test('a maxed rewrite request stays under the prompt budget', () => {
+  // Worst case: a full draft, a long premium post, and the full few-shot
+  // character budget all at once. This is the case that used to overflow a 4k
+  // local context window.
+  const systemPrompt = S.composeRewriteSystemPrompt({});
+  const overhead = systemPrompt.length + S.EXAMPLES_CAVEAT.length + S.EXAMPLE_CHAR_BUDGET;
+  const draft = 'd'.repeat(S.REWRITE_LIMITS.maxDraftLength);
+  const post = 'p'.repeat(S.REWRITE_LIMITS.maxPostLength);
+
+  const fitted = S.fitRewriteContent(draft, post, overhead, 'question');
+
+  assert.equal(fitted.draft.length, S.REWRITE_LIMITS.maxDraftLength);
+  assert.ok(fitted.post.length > 0);
+  const prompt = S.composeRewriteUserPrompt(fitted.draft, fitted.post, 'question');
+  assert.ok(prompt.length + overhead <= S.PROMPT_BUDGET.maxCharacters);
+});
+
+test('fitRewriteContent trims a draft that alone exceeds the budget', () => {
+  const fitted = S.fitRewriteContent('one two three four'.repeat(500), '', S.PROMPT_BUDGET.maxCharacters - 700);
+
+  assert.ok(fitted.draft.length > 0);
+  assert.ok(fitted.draft.length < 1000);
+  assert.ok(!fitted.draft.endsWith(' '));
+  assert.equal(fitted.post, '');
+  assert.ok(S.composeRewriteUserPrompt(fitted.draft, fitted.post).length + (S.PROMPT_BUDGET.maxCharacters - 700) <= S.PROMPT_BUDGET.maxCharacters);
 });
 
 test('cleanPost strips labels, quote wrappers, fences, and Markdown noise', () => {

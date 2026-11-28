@@ -1213,6 +1213,15 @@ const REWRITE_LIMITS = Object.freeze({
   maxPostLength: 6000,
 });
 
+// Local models are often started with a 4k-token context window. English prose
+// runs about 3.5 characters per token, so this cap keeps a whole chat request
+// near 2,700 tokens and leaves about 1,100 for the completion and the chat
+// template at the default 250-token output cap. fitRewriteContent() enforces it
+// per request, so a long draft plus a long post cannot overflow the window.
+const PROMPT_BUDGET = Object.freeze({
+  maxCharacters: 9600,
+});
+
 const REWRITE_VOICE_CUES = [
   '- The user already wrote this reply. Rewrite their draft in my voice instead of writing a new reply from scratch.',
   '- Keep their point, facts, opinion, and tone. Do not add new claims, details, examples, arguments, or a new ending.',
@@ -1244,6 +1253,39 @@ function composeRewriteUserPrompt(draft, postText, nudgeId) {
     REWRITE_OUTPUT_INSTRUCTION,
     buildNudgeInstruction(nudgeId),
   ].filter(Boolean).join('\n\n');
+}
+
+function truncatePromptText(text, maxCharacters) {
+  const value = String(text || '');
+  if (maxCharacters <= 0) return '';
+  if (value.length <= maxCharacters) return value;
+  const cut = value.slice(0, maxCharacters);
+  const boundary = cut.lastIndexOf(' ');
+  // Prefer a word boundary, but do not throw away most of the budget to find
+  // one (a single long token, or a language without spaces, gets a hard cut).
+  if (boundary > maxCharacters * 0.8) return cut.slice(0, boundary).trimEnd();
+  return cut.trimEnd();
+}
+
+// Keep a rewrite request inside PROMPT_BUDGET. The draft is the source, so it
+// keeps priority; the post is optional context and gives way first. The
+// overhead is the system prompt plus the few-shot turns, which are counted by
+// the caller because only it knows the resolved voice and examples.
+function fitRewriteContent(draft, postText, overheadCharacters = 0, nudgeId = '') {
+  const draftText = String(draft || '').trim().slice(0, REWRITE_LIMITS.maxDraftLength);
+  const post = String(postText || '').trim().slice(0, REWRITE_LIMITS.maxPostLength);
+  // Everything in the user message except the draft and post text, measured
+  // with a one-character post so the post label and separators are included.
+  const scaffold = composeRewriteUserPrompt('', 'x', nudgeId).length - 1;
+  const available = Math.max(
+    0,
+    PROMPT_BUDGET.maxCharacters - Math.max(0, overheadCharacters) - scaffold
+  );
+  const fittedDraft = truncatePromptText(draftText, available);
+  return {
+    draft: fittedDraft,
+    post: truncatePromptText(post, Math.max(0, available - fittedDraft.length)),
+  };
 }
 
 // ===== Voice from samples =====

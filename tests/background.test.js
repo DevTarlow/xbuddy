@@ -148,6 +148,8 @@ function createBackground({
     POST_CLOSER_INSTRUCTION,
     REWRITE_USER_INSTRUCTION,
     REWRITE_OUTPUT_INSTRUCTION,
+    REWRITE_LIMITS,
+    PROMPT_BUDGET,
     NUDGE_INSTRUCTIONS,
     EXAMPLE_CHAR_BUDGET,
     MAX_EXAMPLE_TURNS,
@@ -412,6 +414,33 @@ test('rewriteReply rejects an empty draft without calling the model', async () =
 
   await assert.rejects(() => env.bg.rewriteReply('   ', 'A post.'), /No draft to rewrite/);
   assert.equal(env.requests.length, 0);
+});
+
+test('rewriteReply keeps a long draft and post inside the prompt budget', async () => {
+  const env = createBackground({
+    storage: defaultStorage(),
+    responses: ['Polished reply.'],
+  });
+  const draft = 'Draft sentence. '.repeat(1000);
+  const post = 'Post sentence. '.repeat(1500);
+
+  await env.bg.rewriteReply(draft, post);
+
+  const body = env.requests[0].body;
+  const total = body.messages.reduce((sum, message) => sum + message.content.length, 0);
+  assert.ok(total <= env.shared.PROMPT_BUDGET.maxCharacters);
+
+  const finalUser = body.messages[body.messages.length - 1].content;
+  assert.ok(finalUser.includes('My draft:'));
+  assert.ok(finalUser.includes('The post I am replying to:'));
+  // The draft is the source and is kept to its own cap; the post context is
+  // what gets shortened.
+  const draftCap = env.shared.REWRITE_LIMITS.maxDraftLength;
+  assert.ok(finalUser.includes(draft.slice(0, draftCap - 50)));
+  assert.ok(!finalUser.includes(draft.slice(0, draftCap + 200)));
+  assert.ok(finalUser.includes(post.slice(0, 500)));
+  assert.ok(!finalUser.includes(post.slice(0, 4000)));
+  assert.ok(finalUser.length < draft.length);
 });
 
 test('xb:rewrite-reply returns the cleaned reply through the message handler', async () => {

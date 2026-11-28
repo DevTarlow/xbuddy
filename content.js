@@ -1613,6 +1613,10 @@ function removeNudgeBar() {
     window.removeEventListener('scroll', nudgeBar._reposition, true);
     window.removeEventListener('resize', nudgeBar._reposition);
   }
+  if (nudgeBar._composer && nudgeBar._inputHandler) {
+    nudgeBar._composer.removeEventListener('input', nudgeBar._inputHandler, true);
+    nudgeBar._composer.removeEventListener('beforeinput', nudgeBar._inputHandler, true);
+  }
 
   nudgeBar.remove();
   nudgeBar = null;
@@ -1722,6 +1726,19 @@ function showNudgeBar(container, state) {
   };
   bar._keyHandler = onKey;
   document.addEventListener('keydown', onKey);
+
+  // Every nudge regenerates from the stored source, not from what is in the
+  // composer now. A manual edit would be overwritten by the next pill, so drop
+  // the pills as soon as the draft changes. The nudge's own insert runs while
+  // the bar is busy and must not dismiss it.
+  const onComposerInput = () => {
+    if (bar._busy) return;
+    removeNudgeBar();
+  };
+  bar._composer = container;
+  bar._inputHandler = onComposerInput;
+  container.addEventListener('input', onComposerInput, true);
+  container.addEventListener('beforeinput', onComposerInput, true);
 
   bar._dismissTimer = setTimeout(() => {
     if (nudgeBar === bar) removeNudgeBar();

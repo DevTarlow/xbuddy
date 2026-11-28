@@ -318,7 +318,7 @@ async function generatePost(note, nudgeId) {
 // Rewrite my draft action: the draft is the source, the post is context, and
 // Reply Length does not apply because the draft's own length is kept.
 async function rewriteReply(draft, postText, nudgeId) {
-  const source = String(draft || '').trim().slice(0, REWRITE_LIMITS.maxDraftLength);
+  const source = String(draft || '').trim();
   if (!source) throw new Error('No draft to rewrite');
 
   const settings = await resolveLlmSettings();
@@ -327,13 +327,18 @@ async function rewriteReply(draft, postText, nudgeId) {
   }
 
   const [voice, replyExamples] = await Promise.all([loadVoiceConfig(), loadReplyExamples()]);
-  const turns = toMessageTurns(parseReplyExamples(replyExamples));
+  const exampleTurns = parseReplyExamples(replyExamples);
+  const turns = toMessageTurns(exampleTurns);
   const systemPrompt = withExamplesCaveat(composeRewriteSystemPrompt(voice), turns);
-  const userPrompt = composeRewriteUserPrompt(
+  // Keep the whole request inside the local model's context window. The draft
+  // keeps priority; the post context is trimmed first.
+  const fitted = fitRewriteContent(
     source,
     String(postText || '').trim().slice(0, REWRITE_LIMITS.maxPostLength),
+    systemPrompt.length + countExampleCharacters(exampleTurns),
     nudgeId
   );
+  const userPrompt = composeRewriteUserPrompt(fitted.draft, fitted.post, nudgeId);
 
   return completeCleanText({
     settings,
