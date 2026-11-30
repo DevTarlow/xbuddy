@@ -427,7 +427,9 @@ async function addCustomTone() {
     setToneFeedback(`Up to ${CUSTOM_TONE_LIMITS.maxTones} custom tones`, true);
     return;
   }
-  if (allTones.some(tone => tone.label.toLowerCase() === label.toLowerCase())) {
+  // Fold case and whitespace the same way resolveToneList() and the import
+  // merge do, so "Share  Tip" cannot slip past the built-in "Share Tip".
+  if (allTones.some(tone => normalizeToneLabel(tone.label) === normalizeToneLabel(label))) {
     setToneFeedback('A tone with that name already exists', true);
     return;
   }

@@ -110,6 +110,7 @@ const EXPORTS = [
   'normalizeToneId',
   'createCustomToneId',
   'normalizeCustomTones',
+  'normalizeToneLabel',
   'splitDuplicateToneLabels',
   'mergeDuplicateToneLabels',
   'normalizeHiddenToneIds',
@@ -887,6 +888,14 @@ test('normalizeCustomTones validates, dedupes, and caps entries', () => {
   assert.equal(S.createCustomToneId('Skeptical Take', ['custom-skeptical-take']), 'custom-skeptical-take-2');
 });
 
+test('tone label matching folds case and whitespace', () => {
+  assert.equal(S.normalizeToneLabel('  SHARE   TIP '), 'share tip');
+  assert.equal(S.normalizeToneLabel('Share\tTip'), 'share tip');
+  assert.equal(S.normalizeToneLabel('share\n\ntip'), 'share tip');
+  assert.equal(S.normalizeToneLabel(''), '');
+  assert.equal(S.normalizeToneLabel(undefined), '');
+});
+
 test('custom tones with a built-in label do not create duplicate buttons', () => {
   const custom = [
     { id: 'custom-share-tip', label: '  SHARE   TIP ', direction: 'Use my tip.' },
@@ -898,7 +907,7 @@ test('custom tones with a built-in label do not create duplicate buttons', () =>
     ['generic', 'agree', 'connect', 'disagree', 'funny', 'informative', 'share-tip', 'encourage', 'curious', 'custom-mine']
   );
   assert.equal(
-    list.filter((item) => item.label.toLowerCase() === 'share tip').length,
+    list.filter((item) => S.normalizeToneLabel(item.label) === 'share tip').length,
     1
   );
 
@@ -1290,6 +1299,35 @@ test('the provider registry covers the ten hosted providers plus local and custo
 
   assert.equal(S.resolveLlmProvider('nope'), null);
   assert.equal(S.resolveLlmProvider(undefined), null);
+});
+
+test('manifest host permissions cover every hosted provider endpoint', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../manifest.json', import.meta.url), 'utf8')
+  );
+  const hostPermissions = Array.isArray(manifest.host_permissions)
+    ? manifest.host_permissions
+    : [];
+
+  for (const id of CLOUD_PROVIDER_IDS) {
+    const provider = S.resolveLlmProvider(id);
+    const pattern = `https://${provider.host}/*`;
+    assert.ok(
+      hostPermissions.includes(pattern),
+      `${id} needs ${pattern} in manifest.json host_permissions`
+    );
+
+    // Both request paths must stay on the declared host. A base URL with a
+    // path prefix (Groq, OpenRouter, Fireworks) is still covered by the
+    // host-wide pattern.
+    for (const url of [
+      S.getLlmChatUrl({ provider: id }),
+      S.getLlmModelsUrl({ provider: id }),
+    ]) {
+      assert.equal(new URL(url).hostname, provider.host, `${id}: ${url}`);
+      assert.ok(url.startsWith(`https://${provider.host}/`), `${id}: ${url}`);
+    }
+  }
 });
 
 test('normalizeLlmBaseUrl allows loopback http and remote https only', () => {

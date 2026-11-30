@@ -647,6 +647,35 @@ test('correctReply raises the output cap for a long draft', async () => {
   assert.equal(env.requests[0].body.max_tokens, Math.ceil(1200 / 3) + 64);
 });
 
+test('correctReply keeps the Gemini thinking floor for a long draft', async () => {
+  const draft = 'a'.repeat(3500);
+  const env = createBackground({
+    storage: defaultStorage({
+      xbBuddyReplyExamples: '',
+      xbBuddyLlmSettings: {
+        ...LLM_SETTINGS,
+        provider: 'gemini',
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        model: 'gemini-2.5-flash',
+        apiKeys: { gemini: 'test-key' },
+      },
+    }),
+    responses: [draft],
+  });
+
+  const result = await env.bg.correctReply(draft);
+
+  assert.equal(result.changed, false);
+  // The draft itself needs ceil(3,500 / 3) + 64 = 1,231 output tokens, but
+  // Gemini's hidden-thinking floor raises the cap to 2,048 for this call too.
+  assert.equal(env.requests[0].body.max_tokens, 2048);
+  assert.equal(env.requests[0].body.reasoning_effort, 'none');
+  assert.equal(
+    new URL(env.requests[0].url).hostname,
+    'generativelanguage.googleapis.com'
+  );
+});
+
 test('correctReply refuses a correction that rewrites the draft', async () => {
   const env = createBackground({
     storage: defaultStorage({ xbBuddyReplyExamples: '' }),
