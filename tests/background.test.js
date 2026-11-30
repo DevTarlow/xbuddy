@@ -902,3 +902,47 @@ test('checkLlmStatus reports no-model, no-key, connected, key-rejected, and unre
   });
   assert.equal((await unreachable.bg.checkLlmStatus()).state, 'unreachable');
 });
+
+test('Gemini reports an invalid key as HTTP 400 and X Buddy calls it a key error', async () => {
+  const storage = providerStorage({
+    provider: 'gemini',
+    model: 'gemini-2.5-flash',
+    baseUrl: 'https://generativelanguage.googleapis.com',
+    apiKeys: { gemini: 'bad-key' },
+  });
+  const invalidKey = [{
+    ok: false,
+    status: 400,
+    text: '{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}',
+  }];
+
+  const status = createBackground({ storage, responses: invalidKey });
+  assert.equal((await status.bg.checkLlmStatus()).state, 'key-rejected');
+
+  const reply = createBackground({ storage, responses: invalidKey });
+  await assert.rejects(
+    () => reply.bg.generateReply('Source post', 'generic'),
+    /Google Gemini rejected the API key/
+  );
+});
+
+test('a 403 keeps the provider detail instead of claiming the key was rejected', async () => {
+  const env = createBackground({
+    storage: providerStorage({
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      baseUrl: 'https://generativelanguage.googleapis.com',
+      apiKeys: { gemini: 'some-key' },
+    }),
+    responses: [{
+      ok: false,
+      status: 403,
+      text: '{"error":{"code":403,"message":"Generative Language API has not been used in project"}}',
+    }],
+  });
+
+  await assert.rejects(
+    () => env.bg.generateReply('Source post', 'generic'),
+    /HTTP 403.*Generative Language API has not been used/
+  );
+});

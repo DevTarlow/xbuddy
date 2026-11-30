@@ -98,14 +98,18 @@ function isTimeoutError(err) {
   return err?.name === 'TimeoutError' || err?.name === 'AbortError';
 }
 
+// Gemini reports an invalid API key as HTTP 400, not 401, so the status code
+// alone is not enough to tell a bad key from a bad request. A 403 usually means
+// a disabled API, quota, or region, so keep its detail instead of guessing.
+const LLM_AUTH_ERROR_PATTERN = /api[\s_-]?key|api_key_invalid|unauthenticated|invalid authentication/i;
+
+function isLlmAuthFailure(status, detail) {
+  if (status === 401) return true;
+  return status === 400 && LLM_AUTH_ERROR_PATTERN.test(detail);
+}
+
 async function llmHttpError(resp, provider) {
   const label = provider?.label || 'LLM';
-  if (resp.status === 401 || resp.status === 403) {
-    return new Error(`${label} rejected the API key`);
-  }
-  if (resp.status === 404) {
-    return new Error('LLM endpoint or model not found');
-  }
 
   let detail = '';
   try {
@@ -113,6 +117,13 @@ async function llmHttpError(resp, provider) {
     if (text) detail = text.replace(/\s+/g, ' ').trim().slice(0, 200);
   } catch {
     // The body is optional for the error message.
+  }
+
+  if (isLlmAuthFailure(resp.status, detail)) {
+    return new Error(`${label} rejected the API key`);
+  }
+  if (resp.status === 404) {
+    return new Error('LLM endpoint or model not found');
   }
 
   return new Error(`LLM returned HTTP ${resp.status}${detail ? ` — ${detail}` : ''}`);
@@ -553,7 +564,16 @@ async function checkLlmStatus() {
       signal: AbortSignal.timeout(LLM_STATUS_TIMEOUT_MS),
     });
     if (resp.ok) return { state: 'connected' };
-    if (resp.status === 401 || resp.status === 403) return { state: 'key-rejected' };
+    if (resp.status === 401) return { state: 'key-rejected' };
+    if (resp.status === 400) {
+      let detail = '';
+      try {
+        detail = await resp.text();
+      } catch {
+        // A 400 without a body is treated as a generic failure.
+      }
+      if (isLlmAuthFailure(400, detail)) return { state: 'key-rejected' };
+    }
     return { state: 'unreachable' };
   } catch {
     return { state: 'unreachable' };
