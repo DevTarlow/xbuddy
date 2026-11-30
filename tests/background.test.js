@@ -179,6 +179,7 @@ function createBackground({
     NUDGE_INSTRUCTIONS,
     EXAMPLE_CHAR_BUDGET,
     MAX_EXAMPLE_TURNS,
+    TONES,
   };`, context);
 
   vm.runInContext(
@@ -365,6 +366,45 @@ test('an empty Reply Examples value sends no example turns', async () => {
   const body = env.requests[0].body;
   assert.equal(body.messages.length, 2);
   assert.ok(!body.messages[0].content.includes(env.shared.EXAMPLES_CAVEAT));
+});
+
+test('a fresh profile sends no example turns and no sample facts', async () => {
+  const replyEnv = createBackground({
+    storage: defaultStorage(),
+    responses: ['Clean reply.'],
+  });
+  await replyEnv.bg.generateReply('Source post', 'generic');
+
+  const replyBody = replyEnv.requests[0].body;
+  assert.equal(replyBody.messages.length, 2);
+  assert.ok(!replyBody.messages[0].content.includes(replyEnv.shared.EXAMPLES_CAVEAT));
+  assert.ok(!replyBody.messages[0].content.includes('CORS error'));
+
+  const postEnv = createBackground({
+    storage: defaultStorage(),
+    responses: ['Clean post.'],
+  });
+  await postEnv.bg.generatePost('A rough note');
+
+  const postBody = postEnv.requests[0].body;
+  assert.equal(postBody.messages.length, 2);
+  assert.ok(!postBody.messages[0].content.includes(postEnv.shared.EXAMPLES_CAVEAT));
+  assert.ok(!postBody.messages[0].content.includes('Qwen3.6'));
+});
+
+test('a newly added built-in tone reaches the reply system prompt', async () => {
+  const env = createBackground({
+    storage: defaultStorage(),
+    responses: ['Clean reply.'],
+  });
+
+  await env.bg.generateReply('Source post', 'share-tip');
+
+  const shareTip = env.shared.TONES.find((item) => item.id === 'share-tip');
+  const system = env.requests[0].body.messages[0].content;
+  assert.ok(shareTip, 'the Share Tip tone is registered');
+  assert.ok(system.includes(shareTip.direction));
+  assert.ok(system.includes(env.shared.DEFAULT_VOICE_PERSONA));
 });
 
 test('generatePost sends post examples as turns and uses only the post cues', async () => {

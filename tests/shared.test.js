@@ -37,8 +37,11 @@ const EXPORTS = [
   'DEFAULT_POST_EXAMPLES',
   'DEFAULT_REPLY_EXAMPLES',
   'LEGACY_POST_EXAMPLES',
+  'LEGACY_REPLY_EXAMPLES',
+  'LEGACY_VOICE_RULES',
   'LEGACY_VOICE_CORES',
   'LEGACY_TONE_PROMPTS',
+  'LEGACY_TONE_DIRECTIONS_V190',
   'VOICE_BANNED_WORDS',
   'VOICE_BANNED_PHRASES',
   'VOICE_BANNED_TERMS',
@@ -164,13 +167,21 @@ test('resolveReplyExamples defaults when missing and treats an empty string as o
   assert.equal(S.resolveReplyExamples(undefined), S.DEFAULT_REPLY_EXAMPLES);
   assert.equal(S.resolveReplyExamples(''), '');
   assert.equal(S.resolveReplyExamples('Custom examples.'), 'Custom examples.');
-  assert.ok(S.DEFAULT_REPLY_EXAMPLES.includes('Post:'));
-  assert.ok(S.DEFAULT_REPLY_EXAMPLES.includes('Reply:'));
+  assert.equal(S.DEFAULT_REPLY_EXAMPLES, '');
+  assert.ok(S.LEGACY_REPLY_EXAMPLES.length > 0);
+  for (const legacy of S.LEGACY_REPLY_EXAMPLES) {
+    assert.equal(S.resolveReplyExamples(legacy), '');
+  }
 });
 
 test('the new default text avoids em and en dashes', () => {
+  // The persona names the character in its avoid rule. Remove that one mention
+  // before checking the rest of the default text.
+  const personaWithoutDashRule = S.DEFAULT_VOICE_PERSONA.replace('em-dashes (—)', 'em-dashes');
+  assert.ok(dashFree(personaWithoutDashRule));
+
   const texts = [
-    S.DEFAULT_VOICE_PERSONA,
+    personaWithoutDashRule,
     S.DEFAULT_VOICE_RULES,
     S.POST_VOICE_CUES,
     S.REPLY_VOICE_CUES,
@@ -203,7 +214,13 @@ test('the new default text avoids em and en dashes', () => {
 
 test('the default persona and examples avoid banned terms and output markers', () => {
   const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const checked = [S.DEFAULT_VOICE_PERSONA, S.DEFAULT_POST_EXAMPLES, S.DEFAULT_REPLY_EXAMPLES];
+  // The persona names a few banned terms in its corporate-buzzword rule. Check
+  // the rest of the persona and the examples for accidental use.
+  const personaBody = S.DEFAULT_VOICE_PERSONA
+    .split('\n')
+    .filter((line) => !line.includes('corporate buzzwords'))
+    .join('\n');
+  const checked = [personaBody, S.DEFAULT_POST_EXAMPLES, S.DEFAULT_REPLY_EXAMPLES];
 
   for (const text of checked) {
     for (const term of S.VOICE_BANNED_WORDS) {
@@ -232,15 +249,21 @@ test('the default text fits the editable limits', () => {
 
 test('the refreshed defaults carry the handoff wording', () => {
   assert.ok(!S.DEFAULT_VOICE_PERSONA.includes('MossAIStudio'));
-  assert.ok(S.DEFAULT_VOICE_PERSONA.includes('indie developer and builder'));
-  assert.ok(S.DEFAULT_VOICE_PERSONA.includes('casual, practical, and conversational'));
+  assert.ok(!S.DEFAULT_VOICE_PERSONA.includes('indie developer and builder'));
+  assert.ok(S.DEFAULT_VOICE_PERSONA.includes('real, grounded person talking to a peer'));
+  assert.ok(S.DEFAULT_VOICE_PERSONA.includes('Voice & style rules:'));
+  assert.ok(S.DEFAULT_VOICE_PERSONA.includes('Never use hashtags'));
+  assert.ok(S.DEFAULT_VOICE_PERSONA.includes('Never invent personal credentials'));
   assert.ok(S.DEFAULT_VOICE_RULES.includes('1 to 3 short sentences'));
   assert.ok(S.DEFAULT_VOICE_RULES.includes('Avoid these words/phrases:'));
   assert.ok(S.DEFAULT_VOICE_RULES.includes('Treat the post or note as material'));
-  assert.ok(S.POST_VOICE_CUES.includes('Emojis: 0 to 2 max'));
+  assert.ok(S.DEFAULT_VOICE_RULES.includes('except in an Encourage reply'));
+  assert.ok(S.POST_VOICE_CUES.includes('Emojis: 0 or 1 max'));
   assert.ok(S.REPLY_VOICE_CUES.includes('Emojis: 0 or 1 max'));
-  assert.ok(!S.DEFAULT_POST_EXAMPLES.includes('Keep building builders'));
-  assert.equal(S.parseReplyExamples(S.DEFAULT_REPLY_EXAMPLES).length, 4);
+  assert.ok(S.REPLY_VOICE_CUES.includes('whole post'));
+  assert.equal(S.DEFAULT_POST_EXAMPLES, '');
+  assert.equal(S.DEFAULT_REPLY_EXAMPLES, '');
+  assert.equal(S.parseReplyExamples(S.DEFAULT_REPLY_EXAMPLES).length, 0);
 });
 
 test('resolveVoiceRules defaults, clears, and obeys the toggle', () => {
@@ -251,6 +274,12 @@ test('resolveVoiceRules defaults, clears, and obeys the toggle', () => {
   assert.equal(S.resolveVoiceRules('Custom rules.', false), '');
   assert.equal(S.resolveVoiceRules('', true), '');
   assert.equal(S.resolveVoiceRules(S.DEFAULT_VOICE_RULES, true), S.DEFAULT_VOICE_RULES);
+
+  assert.ok(S.LEGACY_VOICE_RULES.length > 0);
+  for (const legacy of S.LEGACY_VOICE_RULES) {
+    assert.notEqual(legacy, S.DEFAULT_VOICE_RULES);
+    assert.equal(S.resolveVoiceRules(legacy, true), S.DEFAULT_VOICE_RULES);
+  }
 });
 
 test('normalizeVoiceStyle accepts the UI values and common aliases', () => {
@@ -350,7 +379,7 @@ test('formatFavoriteEmojiCue stays optional and silent when emojis are off', () 
   assert.ok(reply.includes('never force one'));
 
   const post = S.formatFavoriteEmojiCue(['😂', '🚀'], 'post');
-  assert.ok(post.includes('at most two'));
+  assert.ok(post.includes('at most one'));
   assert.ok(post.includes('keep any emoji the note already has'));
 
   assert.equal(S.formatFavoriteEmojiCue([], 'reply'), '');
@@ -380,11 +409,13 @@ test('favorite emojis join reply and post prompts but not the rewrite prompt', (
 });
 
 test('parseReplyExamples builds user/assistant pairs and skips malformed blocks', () => {
-  const defaults = S.parseReplyExamples(S.DEFAULT_REPLY_EXAMPLES);
-  assert.equal(defaults.length, 4);
-  assert.ok(defaults[0].user.startsWith('Write a reply to this post:'));
-  assert.ok(defaults[0].user.includes('CORS error'));
-  assert.equal(defaults[0].assistant, 'The worst part is how confident you feel during hour three when you start blaming the browser. Glad you caught it.');
+  assert.equal(S.parseReplyExamples(S.DEFAULT_REPLY_EXAMPLES).length, 0);
+
+  const legacy = S.parseReplyExamples(S.LEGACY_REPLY_EXAMPLES[0]);
+  assert.equal(legacy.length, 4);
+  assert.ok(legacy[0].user.startsWith('Write a reply to this post:'));
+  assert.ok(legacy[0].user.includes('CORS error'));
+  assert.equal(legacy[0].assistant, 'The worst part is how confident you feel during hour three when you start blaming the browser. Glad you caught it.');
 
   const custom = [
     '**Post:** A post.',
@@ -410,10 +441,12 @@ test('parseReplyExamples builds user/assistant pairs and skips malformed blocks'
 });
 
 test('parsePostExamples builds assistant style turns and caps the count', () => {
-  const defaults = S.parsePostExamples(S.DEFAULT_POST_EXAMPLES);
-  assert.equal(defaults.length, 4);
-  assert.equal(defaults[0].user, S.POST_EXAMPLE_USER_PROMPT);
-  assert.ok(defaults[0].assistant.includes('Qwen3.6'));
+  assert.equal(S.parsePostExamples(S.DEFAULT_POST_EXAMPLES).length, 0);
+
+  const legacy = S.parsePostExamples(S.LEGACY_POST_EXAMPLES.at(-1));
+  assert.equal(legacy.length, 4);
+  assert.equal(legacy[0].user, S.POST_EXAMPLE_USER_PROMPT);
+  assert.ok(legacy[0].assistant.includes('Qwen3.6'));
 
   const many = Array.from({ length: 9 }, (_, i) => `post ${i}`).join('\n\n---\n\n');
   assert.equal(S.parsePostExamples(many).length, 6);
@@ -424,15 +457,18 @@ test('few-shot examples stay within the turn and character budget', () => {
   assert.equal(S.MAX_EXAMPLE_TURNS, 6);
   assert.ok(S.EXAMPLE_CHAR_BUDGET > 0);
 
-  // The shipped defaults must never be trimmed by the budget.
-  assert.ok(
-    S.countExampleCharacters(S.parsePostExamples(S.DEFAULT_POST_EXAMPLES))
-      <= S.EXAMPLE_CHAR_BUDGET
-  );
-  assert.ok(
-    S.countExampleCharacters(S.parseReplyExamples(S.DEFAULT_REPLY_EXAMPLES))
-      <= S.EXAMPLE_CHAR_BUDGET
-  );
+  // The shipped defaults are empty; the previous defaults that migrate to them
+  // must still fit the budget if someone imports one.
+  for (const legacy of S.LEGACY_POST_EXAMPLES) {
+    assert.ok(
+      S.countExampleCharacters(S.parsePostExamples(legacy)) <= S.EXAMPLE_CHAR_BUDGET
+    );
+  }
+  for (const legacy of S.LEGACY_REPLY_EXAMPLES) {
+    assert.ok(
+      S.countExampleCharacters(S.parseReplyExamples(legacy)) <= S.EXAMPLE_CHAR_BUDGET
+    );
+  }
 
   const postBlocks = Array.from({ length: 8 }, (_, i) => `post ${i} ${'x'.repeat(700)}`);
   const postTurns = S.parsePostExamples(postBlocks.join('\n\n---\n\n'));
@@ -509,7 +545,7 @@ test('composePostSystemPrompt contains only the post blocks', () => {
   assert.ok(postPrompt.includes(S.DEFAULT_VOICE_RULES));
   assert.ok(postPrompt.includes(S.POST_VOICE_CUES));
   assert.ok(!postPrompt.includes(S.REPLY_VOICE_CUES));
-  assert.ok(!postPrompt.includes(S.DEFAULT_POST_EXAMPLES));
+  assert.ok(!postPrompt.includes('Qwen3.6'));
   assert.ok(!postPrompt.includes(S.EXAMPLES_CAVEAT));
   assert.ok(!postPrompt.includes(tone('generic').direction));
 
@@ -1002,10 +1038,106 @@ test('resolveToneInstruction keeps real custom instructions', () => {
   assert.equal(S.resolveToneInstruction(generic, custom), custom);
 });
 
+test('the nine built-in tones keep stable ids, labels, and generic copy', () => {
+  assert.deepEqual([...S.TONES.map((item) => item.id)], [
+    'generic',
+    'agree',
+    'connect',
+    'disagree',
+    'funny',
+    'informative',
+    'share-tip',
+    'encourage',
+    'curious',
+  ]);
+  assert.deepEqual([...S.TONES.map((item) => item.label)], [
+    'Generic',
+    'Agree',
+    'Connect',
+    'Disagree',
+    'Funny',
+    'Informative',
+    'Share Tip',
+    'Encourage',
+    'Curious',
+  ]);
+  assert.equal(new Set(S.TONES.map((item) => item.id)).size, S.TONES.length);
+  assert.match(tone('generic').direction, /React like a friend in 1 to 2 short sentences/);
+  assert.match(tone('share-tip').direction, /practical tip, lesson, or shortcut/);
+  assert.match(tone('encourage').direction, /short, sincere note of encouragement/);
+  assert.match(tone('curious').direction, /sharp, genuine question/);
+
+  for (const item of S.TONES) {
+    assert.ok(dashFree(item.direction), `${item.id} direction has a dash`);
+    assert.ok(!/#[\p{L}\p{N}_]/u.test(item.direction), `${item.id} direction has a hashtag`);
+  }
+});
+
+test('previous direction-only tone defaults upgrade without touching custom prompts', () => {
+  for (const item of S.TONES) {
+    const legacy = S.LEGACY_TONE_DIRECTIONS_V190[item.id];
+    if (!legacy) continue;
+    assert.equal(S.resolveToneInstruction(item, legacy), item.direction);
+
+    // A hand-edited prompt keeps its wording, even when it mentions old copy.
+    const custom = `${legacy} Keep it short.`;
+    assert.equal(S.resolveToneInstruction(item, custom), custom);
+  }
+});
+
+test('new built-in tones merge with existing custom tones and hidden ids', () => {
+  const custom = [{ id: 'custom-share-tip', label: 'My Tip', direction: 'Do my tip.' }];
+  const all = S.resolveToneList(custom);
+  assert.deepEqual(
+    [...all.map((item) => item.id)],
+    ['generic', 'agree', 'connect', 'disagree', 'funny', 'informative', 'share-tip', 'encourage', 'curious', 'custom-share-tip']
+  );
+
+  // An old profile that hid every tone it knew still sees the three new ones.
+  const visible = S.resolveVisibleTones(custom, [
+    'generic',
+    'agree',
+    'connect',
+    'disagree',
+    'funny',
+    'informative',
+  ]);
+  assert.deepEqual(
+    [...visible.map((item) => item.id)],
+    ['share-tip', 'encourage', 'curious', 'custom-share-tip']
+  );
+});
+
+test('reply prompts separate the persona, cues, and tone and let length override them', () => {
+  const direction = tone('encourage').direction;
+  const prompt = S.composeReplySystemPrompt({}, direction);
+
+  assert.ok(prompt.startsWith(S.DEFAULT_VOICE_PERSONA));
+  assert.ok(prompt.includes(S.REPLY_VOICE_CUES));
+  assert.ok(prompt.endsWith(direction));
+  assert.ok(prompt.includes('except in an Encourage reply'));
+  assert.equal(prompt.split(direction).length - 1, 1);
+
+  const userPrompt = S.composeReplyUserPrompt('A post.', 5);
+  assert.ok(userPrompt.includes('persona or tone instructions'));
+});
+
+test('example textareas show the generic format placeholders', () => {
+  const html = readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
+  assert.ok(html.includes(
+    'Paste a few of your own short posts to match your writing style. Separate each post with --- on its own line.'
+  ));
+  assert.ok(html.includes(
+    'Post: Example post you replied to&#10;Reply: Your natural reply in your own voice&#10;---&#10;Post: Another example post&#10;Reply: Another reply showing your style'
+  ));
+});
+
 test('resolveTonePrompts resolves a version 5 tone map', () => {
   const raw = {};
   for (const item of S.TONES) {
-    raw[item.id] = S.LEGACY_TONE_PROMPTS[item.id][0];
+    if (S.LEGACY_TONE_PROMPTS[item.id]) {
+      raw[item.id] = S.LEGACY_TONE_PROMPTS[item.id][0];
+    }
   }
   raw.agree = 'A hand-written Agree instruction.';
 
@@ -1013,8 +1145,10 @@ test('resolveTonePrompts resolves a version 5 tone map', () => {
   for (const item of S.TONES) {
     if (item.id === 'agree') {
       assert.equal(resolved.agree, 'A hand-written Agree instruction.');
-    } else {
+    } else if (S.LEGACY_TONE_PROMPTS[item.id]) {
       assert.equal(resolved[item.id], item.direction);
+    } else {
+      assert.equal(resolved[item.id], undefined);
     }
   }
 });

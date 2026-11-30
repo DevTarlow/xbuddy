@@ -634,8 +634,8 @@ async function loadVoiceSettings() {
     ]);
     voicePersona = resolveVoicePersona(stored[VOICE_KEY]);
     voiceStyle = normalizeVoiceStyle(stored[VOICE_STYLE_KEY]);
-    voiceRules = normalizeVoiceRules(stored[VOICE_RULES_KEY]);
     voiceRulesOn = stored[VOICE_RULES_ENABLED_KEY] !== false;
+    voiceRules = resolveVoiceRules(stored[VOICE_RULES_KEY], true);
     postExamples = resolvePostExamples(stored[POST_EXAMPLES_KEY]);
     replyExamples = resolveReplyExamples(stored[REPLY_EXAMPLES_KEY]);
     favoriteEmojis = normalizeFavoriteEmojis(stored[FAVORITE_EMOJIS_KEY]);
@@ -1806,7 +1806,7 @@ async function importFullConfig(data) {
       if (rules.length > VOICE_RULES_LIMITS.maxLength) {
         importWarning = 'Anti-slop rules in file were too long; skipped';
       } else {
-        toSet[VOICE_RULES_KEY] = rules;
+        toSet[VOICE_RULES_KEY] = resolveVoiceRules(rules, true);
       }
     }
     if (typeof data.voiceRulesEnabled === 'boolean') {
