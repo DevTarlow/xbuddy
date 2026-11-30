@@ -1419,7 +1419,7 @@ async function handleMagicReplyClick(btn, dialog, toneId) {
   btn.classList.remove('failed');
 
   try {
-    // 3. Call local LLM
+    // 3. Call the selected LLM provider
     console.log(`[X Buddy] Post text for ${tone.label} reply:`, postText);
     const reply = await generateReply(postText, tone.id);
 

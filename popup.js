@@ -59,8 +59,15 @@ const settingsArrow = document.getElementById('settings-arrow');
 const settingsBody = document.getElementById('settings-body');
 const glowColorInput = document.getElementById('glow-color-input');
 const saveGlowColorBtn = document.getElementById('save-glow-color-btn');
+const llmProviderSelect = document.getElementById('llm-provider-select');
+const llmProviderHint = document.getElementById('llm-provider-hint');
 const llmUrlInput = document.getElementById('llm-url-input');
+const llmUrlHint = document.getElementById('llm-url-hint');
+const llmKeyLabel = document.getElementById('llm-key-label');
 const llmApiKeyInput = document.getElementById('llm-api-key-input');
+const llmKeyToggleBtn = document.getElementById('llm-key-toggle-btn');
+const llmKeyStatus = document.getElementById('llm-key-status');
+const llmThinkingSection = document.getElementById('llm-thinking-section');
 const llmModelInput = document.getElementById('llm-model-input');
 const llmModelListEl = document.getElementById('llm-model-list');
 const llmFetchModelsBtn = document.getElementById('llm-fetch-models-btn');
@@ -824,15 +831,20 @@ async function generateVoiceFromSamples() {
     );
     return;
   }
+  const generateProvider = resolveLlmProvider(llmSettings.provider) || resolveLlmProvider('local');
   if (!llmSettings.model) {
     setGenerateFeedback('Choose a model in Settings first', true);
+    return;
+  }
+  if (generateProvider.requiresKey && !getLlmApiKey(llmSettings)) {
+    setGenerateFeedback(`Add your ${generateProvider.label} API key in Settings first`, true);
     return;
   }
 
   const originalText = voiceGenerateBtn.textContent;
   voiceGenerateBtn.disabled = true;
   voiceGenerateBtn.textContent = 'Generating…';
-  setGenerateFeedback('Asking your local model…');
+  setGenerateFeedback('Asking your model…');
 
   try {
     const response = await chrome.runtime.sendMessage({ type: 'xb:generate-voice', samples });
@@ -891,14 +903,88 @@ function populateLlmModels(models) {
   }
 }
 
+function populateLlmProviders() {
+  llmProviderSelect.innerHTML = '';
+  for (const provider of LLM_PROVIDERS) {
+    const option = document.createElement('option');
+    option.value = provider.id;
+    option.textContent = provider.label;
+    llmProviderSelect.appendChild(option);
+  }
+}
+
+function currentLlmProvider() {
+  return resolveLlmProvider(llmProviderSelect.value)
+    || resolveLlmProvider(LLM_DEFAULTS.provider);
+}
+
+// Hosted providers own their API URL, local and custom keep it editable, and
+// the thinking switch only applies to a local server.
+function updateLlmProviderUi() {
+  const provider = currentLlmProvider();
+  const savedKey = getLlmApiKey({ provider: provider.id, apiKeys: llmSettings.apiKeys });
+
+  llmUrlInput.readOnly = !provider.editableUrl;
+  llmUrlInput.placeholder = provider.editableUrl
+    ? (provider.id === 'local' ? 'http://localhost:8080' : 'https://api.example.com')
+    : '';
+
+  if (provider.id === 'local') {
+    llmProviderHint.textContent = 'No cloud requests: replies and drafts run on this machine.';
+    llmUrlHint.textContent = 'localhost or 127.0.0.1. Include the port; /v1 is added automatically.';
+    llmKeyLabel.textContent = 'API Key (optional):';
+    llmApiKeyInput.placeholder = 'Only if your server requires one';
+  } else if (provider.id === 'custom') {
+    llmProviderHint.textContent = 'Any server that implements the OpenAI Chat Completions API.';
+    llmUrlHint.textContent = 'Use an https:// URL; localhost may use http://. /v1 is added automatically.';
+    llmKeyLabel.textContent = 'API Key (optional):';
+    llmApiKeyInput.placeholder = 'Only if your server requires one';
+  } else {
+    llmProviderHint.textContent = `Requests go to ${provider.host}. Your key stays in this browser.`;
+    llmUrlHint.textContent = 'Fixed for this provider.';
+    llmKeyLabel.textContent = 'API Key:';
+    llmApiKeyInput.placeholder = `Paste your ${provider.label} API key`;
+  }
+
+  llmKeyStatus.textContent = savedKey
+    ? 'A key is saved for this provider.'
+    : (provider.requiresKey ? 'Required for this provider.' : 'Optional for this provider.');
+
+  llmThinkingSection.hidden = !provider.supportsThinking;
+}
+
 function applyLlmSettingsToForm() {
+  llmProviderSelect.value = llmSettings.provider;
   llmUrlInput.value = llmSettings.baseUrl;
-  llmApiKeyInput.value = llmSettings.apiKey;
+  llmApiKeyInput.value = getLlmApiKey(llmSettings);
   llmModelInput.value = llmSettings.model;
   llmTemperatureInput.value = String(llmSettings.temperature);
   llmMaxTokensInput.value = String(llmSettings.maxTokens);
   llmTimeoutInput.value = String(llmSettings.timeoutSeconds);
   llmDisableThinking.checked = llmSettings.disableThinking;
+  llmApiKeyInput.type = 'password';
+  llmKeyToggleBtn.textContent = 'Show';
+  llmKeyToggleBtn.setAttribute('aria-label', 'Show API key');
+  updateLlmProviderUi();
+}
+
+// Switching providers only changes the form until Save. The URL, model, and
+// saved key for that provider are filled in so the user can see what will run.
+function handleLlmProviderChange() {
+  const provider = currentLlmProvider();
+  llmUrlInput.value = provider.baseUrl;
+  llmModelInput.value = provider.defaultModel;
+  llmApiKeyInput.value = getLlmApiKey({ provider: provider.id, apiKeys: llmSettings.apiKeys });
+  llmModelListEl.innerHTML = '';
+  setLlmFeedback('');
+  updateLlmProviderUi();
+}
+
+function toggleLlmKeyVisibility() {
+  const reveal = llmApiKeyInput.type === 'password';
+  llmApiKeyInput.type = reveal ? 'text' : 'password';
+  llmKeyToggleBtn.textContent = reveal ? 'Hide' : 'Show';
+  llmKeyToggleBtn.setAttribute('aria-label', reveal ? 'Hide API key' : 'Show API key');
 }
 
 function readClampedNumber(input, min, max) {
@@ -910,12 +996,31 @@ function readClampedNumber(input, min, max) {
 }
 
 async function saveLlmSettings() {
-  const baseUrl = normalizeLlmBaseUrl(llmUrlInput.value);
-  if (!baseUrl) {
-    flashSaveFeedback(saveLlmBtn, 'Invalid URL');
-    setLlmFeedback('Use a localhost or 127.0.0.1 URL', true);
-    llmUrlInput.focus();
+  const provider = resolveLlmProvider(llmProviderSelect.value);
+  if (!provider) {
+    flashSaveFeedback(saveLlmBtn, 'Pick a provider');
+    setLlmFeedback('Choose an LLM provider', true);
     return;
+  }
+
+  let baseUrl = provider.baseUrl;
+  if (provider.editableUrl) {
+    const local = provider.id === 'local';
+    baseUrl = normalizeLlmBaseUrl(llmUrlInput.value, {
+      loopbackOnly: local,
+      defaultScheme: local ? 'http' : 'https',
+    });
+    if (!baseUrl) {
+      flashSaveFeedback(saveLlmBtn, 'Invalid URL');
+      setLlmFeedback(
+        local
+          ? 'Use a localhost or 127.0.0.1 URL'
+          : 'Use an https:// URL (localhost may use http://)',
+        true
+      );
+      llmUrlInput.focus();
+      return;
+    }
   }
 
   const model = llmModelInput.value.trim();
@@ -936,6 +1041,12 @@ async function saveLlmSettings() {
   if (apiKey.length > LLM_LIMITS.apiKeyMaxLength) {
     flashSaveFeedback(saveLlmBtn, 'Key too long');
     setLlmFeedback(`API keys are capped at ${LLM_LIMITS.apiKeyMaxLength} characters`, true);
+    llmApiKeyInput.focus();
+    return;
+  }
+  if (provider.requiresKey && !apiKey) {
+    flashSaveFeedback(saveLlmBtn, 'Key required');
+    setLlmFeedback(`Paste your ${provider.label} API key`, true);
     llmApiKeyInput.focus();
     return;
   }
@@ -970,15 +1081,16 @@ async function saveLlmSettings() {
     return;
   }
 
-  const next = {
+  const next = normalizeLlmSettings({
+    provider: provider.id,
     baseUrl,
     model,
     temperature: Math.round(temperature * 100) / 100,
     maxTokens: Math.round(maxTokens),
     timeoutSeconds: Math.round(timeoutSeconds),
     disableThinking: llmDisableThinking.checked,
-    apiKey,
-  };
+    apiKeys: { ...(llmSettings.apiKeys || {}), [provider.id]: apiKey },
+  });
 
   if (!(await saveFlag(LLM_SETTINGS_KEY, next))) return;
 
@@ -990,14 +1102,38 @@ async function saveLlmSettings() {
 }
 
 async function fetchLlmModels() {
-  const baseUrl = normalizeLlmBaseUrl(llmUrlInput.value);
-  if (!baseUrl) {
-    setLlmFeedback('Use a localhost or 127.0.0.1 URL', true);
-    llmUrlInput.focus();
+  const provider = resolveLlmProvider(llmProviderSelect.value);
+  if (!provider) {
+    setLlmFeedback('Choose an LLM provider', true);
     return;
   }
 
+  let baseUrl = provider.baseUrl;
+  if (provider.editableUrl) {
+    const local = provider.id === 'local';
+    baseUrl = normalizeLlmBaseUrl(llmUrlInput.value, {
+      loopbackOnly: local,
+      defaultScheme: local ? 'http' : 'https',
+    });
+    if (!baseUrl) {
+      setLlmFeedback(
+        local
+          ? 'Use a localhost or 127.0.0.1 URL'
+          : 'Use an https:// URL (localhost may use http://)',
+        true
+      );
+      llmUrlInput.focus();
+      return;
+    }
+  }
+
   const apiKey = llmApiKeyInput.value.trim();
+  if (provider.requiresKey && !apiKey) {
+    setLlmFeedback(`Paste your ${provider.label} API key first`, true);
+    llmApiKeyInput.focus();
+    return;
+  }
+
   const originalText = llmFetchModelsBtn.textContent;
   llmFetchModelsBtn.disabled = true;
   llmFetchModelsBtn.textContent = 'Loading…';
@@ -1006,6 +1142,7 @@ async function fetchLlmModels() {
   try {
     const response = await chrome.runtime.sendMessage({
       type: 'xb:llm-models',
+      provider: provider.id,
       baseUrl,
       apiKey,
     });
@@ -1453,7 +1590,7 @@ function prepareImportedKeywords(arr) {
 function buildConfig() {
   return {
     app: 'xbuddy',
-    version: 7,
+    version: 8,
     positive: keywords,
     negative: negativeKeywords,
     positiveEnabled,
@@ -1473,14 +1610,7 @@ function buildConfig() {
     customTones: customTones.map((tone) => ({ ...tone })),
     hiddenToneIds: [...hiddenToneIds],
     tonePrompts: { ...tonePrompts },
-    llm: {
-      baseUrl: llmSettings.baseUrl,
-      model: llmSettings.model,
-      temperature: llmSettings.temperature,
-      maxTokens: llmSettings.maxTokens,
-      timeoutSeconds: llmSettings.timeoutSeconds,
-      disableThinking: llmSettings.disableThinking,
-    },
+    llm: buildLlmExport(llmSettings),
   };
 }
 
@@ -1548,10 +1678,27 @@ function importedLlmNumber(value, min, max) {
 function applyImportedLlmSettings(raw) {
   if (!raw || typeof raw !== 'object') return null;
 
-  const next = { ...llmSettings };
+  const next = { ...llmSettings, apiKeys: { ...(llmSettings.apiKeys || {}) } };
   let changed = false;
 
-  const baseUrl = normalizeLlmBaseUrl(raw.baseUrl);
+  // Version 8 files carry the provider. Older files have only a baseUrl: a
+  // loopback URL maps to Local and anything else to Custom, the same rule the
+  // saved-settings migration uses.
+  const importedProvider = resolveLlmProvider(raw.provider);
+  if (importedProvider) {
+    next.provider = importedProvider.id;
+    changed = true;
+  } else if (typeof raw.baseUrl === 'string' && raw.baseUrl.trim()) {
+    const derived = resolveLlmProviderId(undefined, raw.baseUrl);
+    next.provider = derived;
+    changed = true;
+  }
+
+  const local = next.provider === 'local';
+  const baseUrl = normalizeLlmBaseUrl(raw.baseUrl, {
+    loopbackOnly: local,
+    defaultScheme: local ? 'http' : 'https',
+  });
   if (baseUrl) {
     next.baseUrl = baseUrl;
     changed = true;
@@ -1594,8 +1741,9 @@ function applyImportedLlmSettings(raw) {
     changed = true;
   }
 
-  // API keys are local-only and never imported from a config file.
-  return changed ? next : null;
+  // API keys are local-only and never imported from a config file. Normalize
+  // last so a pinned provider always uses its registry URL.
+  return changed ? normalizeLlmSettings(next) : null;
 }
 
 function importedReplyLength(value) {
@@ -1748,6 +1896,12 @@ async function importFullConfig(data) {
   if (toSet[LLM_SETTINGS_KEY]) llmSettings = { ...toSet[LLM_SETTINGS_KEY] };
 
   refreshFromState();
+
+  const importedProvider = resolveLlmProvider(llmSettings.provider);
+  if (importedProvider?.requiresKey && !getLlmApiKey(llmSettings)) {
+    setLlmFeedback(`Add your ${importedProvider.label} API key to use the imported settings.`, true);
+  }
+
   flashSaveFeedback(importBtn, 'Imported ✓');
   showToast(importWarning || 'Config imported', importWarning ? 'error' : 'info');
   checkLlmStatus();
@@ -1873,25 +2027,38 @@ async function checkLlmStatus() {
   llmDot.className = 'dot';
   llmLabel.textContent = 'Checking…';
 
+  // Answer the two local cases without a request, then let the service worker
+  // report the network state so the popup cannot disagree with Magic Reply.
+  const provider = resolveLlmProvider(llmSettings.provider) || resolveLlmProvider('local');
   if (!llmSettings.model) {
     llmLabel.textContent = '○ No model';
     return;
   }
+  if (provider.requiresKey && !getLlmApiKey(llmSettings)) {
+    llmLabel.textContent = '○ No key';
+    return;
+  }
 
   try {
-    // Route the health check through the same background path Magic Reply uses,
-    // so the popup cannot report "Connected" while replies are blocked.
     const resp = await chrome.runtime.sendMessage({ type: 'xb:llm-status' });
-    if (resp && resp.ok) {
+    const state = resp?.state || (resp?.ok ? 'connected' : 'unreachable');
+    if (state === 'connected') {
       llmDot.className = 'dot connected';
       llmLabel.textContent = '● Connected';
+    } else if (state === 'no-key') {
+      llmLabel.textContent = '○ No key';
+    } else if (state === 'no-model') {
+      llmLabel.textContent = '○ No model';
+    } else if (state === 'key-rejected') {
+      llmDot.className = 'dot offline';
+      llmLabel.textContent = '○ Key rejected';
     } else {
       llmDot.className = 'dot offline';
-      llmLabel.textContent = '○ Offline';
+      llmLabel.textContent = '○ Unreachable';
     }
   } catch {
     llmDot.className = 'dot offline';
-    llmLabel.textContent = '○ Offline';
+    llmLabel.textContent = '○ Unreachable';
   }
 }
 
@@ -2080,6 +2247,8 @@ saveGlowColorBtn.addEventListener('click', async () => {
 
 saveLlmBtn.addEventListener('click', saveLlmSettings);
 llmFetchModelsBtn.addEventListener('click', fetchLlmModels);
+llmProviderSelect.addEventListener('change', handleLlmProviderChange);
+llmKeyToggleBtn.addEventListener('click', toggleLlmKeyVisibility);
 
 toneSelect.addEventListener('change', () => {
   currentToneId = toneSelect.value;
@@ -2199,6 +2368,7 @@ importInput.addEventListener('change', handleImportFile);
   negativeToggle.checked = negativeEnabled;
   feedRulesToggle.checked = feedRulesEnabled;
   glowColorInput.value = glowColor;
+  populateLlmProviders();
   applyLlmSettingsToForm();
   applyReplyLengthToForm();
   applyMasterState();

@@ -8,21 +8,135 @@
 const TONE_PROMPT_PREFIX = 'xbBuddyTonePrompt_';
 const DEFAULT_TONE_ID = 'generic';
 
-// ===== Local LLM settings =====
+// ===== LLM providers and settings =====
 // The service worker resolves these per request, so changes apply without an
-// extension reload. Keep the API key out of exports and logs.
+// extension reload. Keep API keys out of exports and logs.
 const LLM_SETTINGS_KEY = 'xbBuddyLlmSettings';
 
-// The model stays empty: there is no built-in model name. The popup fills it
-// from Fetch Models or from what the user types.
+// Provider ids are stable: stored settings, exports, and the per-provider API
+// key map use them. Known providers own their base URL so a stored or imported
+// URL can never redirect a key to another host. Local and custom keep the URL
+// editable. Paths are appended to the base URL at request time.
+function defineLlmProvider(entry) {
+  return Object.freeze({
+    api: 'openai',
+    auth: 'bearer',
+    requiresKey: true,
+    editableUrl: false,
+    supportsThinking: false,
+    host: '',
+    defaultModel: '',
+    chatPath: '/v1/chat/completions',
+    modelsPath: '/v1/models',
+    ...entry,
+  });
+}
+
+const LLM_PROVIDERS = Object.freeze([
+  defineLlmProvider({
+    id: 'local',
+    label: 'Local (OpenAI-compatible)',
+    baseUrl: 'http://localhost:8080',
+    editableUrl: true,
+    requiresKey: false,
+    supportsThinking: true,
+    host: 'localhost',
+  }),
+  defineLlmProvider({
+    id: 'openai',
+    label: 'OpenAI',
+    baseUrl: 'https://api.openai.com',
+    defaultModel: 'gpt-4.1-mini',
+    host: 'api.openai.com',
+  }),
+  defineLlmProvider({
+    id: 'anthropic',
+    label: 'Anthropic (Claude)',
+    baseUrl: 'https://api.anthropic.com',
+    defaultModel: 'claude-haiku-4-5',
+    host: 'api.anthropic.com',
+    api: 'anthropic',
+    auth: 'x-api-key',
+    chatPath: '/v1/messages',
+  }),
+  defineLlmProvider({
+    id: 'gemini',
+    label: 'Google Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com',
+    defaultModel: 'gemini-2.5-flash',
+    host: 'generativelanguage.googleapis.com',
+    chatPath: '/v1beta/openai/chat/completions',
+    modelsPath: '/v1beta/openai/models',
+  }),
+  defineLlmProvider({
+    id: 'xai',
+    label: 'xAI (Grok)',
+    baseUrl: 'https://api.x.ai',
+    defaultModel: 'grok-4',
+    host: 'api.x.ai',
+  }),
+  defineLlmProvider({
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com',
+    defaultModel: 'deepseek-chat',
+    host: 'api.deepseek.com',
+  }),
+  defineLlmProvider({
+    id: 'mistral',
+    label: 'Mistral',
+    baseUrl: 'https://api.mistral.ai',
+    defaultModel: 'mistral-small-latest',
+    host: 'api.mistral.ai',
+  }),
+  defineLlmProvider({
+    id: 'groq',
+    label: 'Groq',
+    baseUrl: 'https://api.groq.com/openai',
+    defaultModel: 'llama-3.3-70b-versatile',
+    host: 'api.groq.com',
+  }),
+  defineLlmProvider({
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api',
+    defaultModel: 'openai/gpt-4.1-mini',
+    host: 'openrouter.ai',
+  }),
+  defineLlmProvider({
+    id: 'together',
+    label: 'Together AI',
+    baseUrl: 'https://api.together.xyz',
+    defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    host: 'api.together.xyz',
+  }),
+  defineLlmProvider({
+    id: 'fireworks',
+    label: 'Fireworks AI',
+    baseUrl: 'https://api.fireworks.ai/inference',
+    defaultModel: 'accounts/fireworks/models/llama-v3p3-70b-instruct',
+    host: 'api.fireworks.ai',
+  }),
+  defineLlmProvider({
+    id: 'custom',
+    label: 'OpenAI-compatible (custom)',
+    baseUrl: '',
+    editableUrl: true,
+    requiresKey: false,
+  }),
+]);
+
+const LLM_PROVIDER_IDS = Object.freeze(LLM_PROVIDERS.map((provider) => provider.id));
+
 const LLM_DEFAULTS = Object.freeze({
+  provider: 'local',
   baseUrl: 'http://localhost:8080',
   model: '',
   temperature: 0.7,
   maxTokens: 250,
   timeoutSeconds: 60,
   disableThinking: true,
-  apiKey: '',
+  apiKeys: Object.freeze({}),
 });
 
 const LLM_LIMITS = Object.freeze({
@@ -36,15 +150,28 @@ const LLM_LIMITS = Object.freeze({
   apiKeyMaxLength: 500,
 });
 
-// Accept a base URL or a full OpenAI endpoint, with or without a scheme.
-// Only loopback hosts are allowed so posts stay on this machine.
-function normalizeLlmBaseUrl(raw) {
+function resolveLlmProvider(id) {
+  if (typeof id !== 'string') return null;
+  return LLM_PROVIDERS.find((provider) => provider.id === id) || null;
+}
+
+function isLoopbackHost(hostname) {
+  if (typeof hostname !== 'string') return false;
+  const host = hostname.trim().toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
+// Accept a base URL or a full endpoint, with or without a scheme. Remote hosts
+// must use https; loopback may use http. A trailing /v1, /v1/models, or
+// /v1/chat/completions is stripped so the caller can append its own path.
+function normalizeLlmBaseUrl(raw, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
   if (typeof raw !== 'string') return '';
   let value = raw.trim();
   if (!value) return '';
 
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
-    value = `http://${value}`;
+    value = `${opts.defaultScheme === 'https' ? 'https' : 'http'}://${value}`;
   }
 
   let url;
@@ -59,11 +186,91 @@ function normalizeLlmBaseUrl(raw) {
   if (!url.hostname) return '';
 
   const host = url.hostname.toLowerCase();
-  if (host !== 'localhost' && host !== '127.0.0.1') return '';
+  const loopback = isLoopbackHost(host);
+  if (opts.loopbackOnly && !loopback) return '';
+  if (url.protocol === 'http:' && !loopback) return '';
 
   const path = url.pathname.replace(/\/+$/, '');
   const basePath = path.replace(/\/(?:v1\/chat\/completions|v1\/models|v1)$/i, '');
   return `${url.protocol}//${url.host}${basePath}`;
+}
+
+// A known provider id wins. Older saved settings have no provider: a loopback
+// URL becomes Local and any other valid URL becomes Custom.
+function resolveLlmProviderId(rawProvider, baseUrl) {
+  const known = resolveLlmProvider(rawProvider);
+  if (known) return known.id;
+
+  const normalized = normalizeLlmBaseUrl(baseUrl);
+  if (!normalized) return LLM_DEFAULTS.provider;
+
+  try {
+    const host = new URL(normalized).hostname.toLowerCase();
+    return isLoopbackHost(host) ? 'local' : 'custom';
+  } catch {
+    return LLM_DEFAULTS.provider;
+  }
+}
+
+// Keys are stored per provider so switching back and forth keeps each one.
+// Only registry ids are kept, and empty or overlong values are dropped.
+function normalizeLlmApiKeys(raw, legacyKey, providerId) {
+  const out = {};
+  const source = raw && typeof raw === 'object' ? raw : {};
+
+  for (const id of LLM_PROVIDER_IDS) {
+    const value = source[id];
+    if (typeof value !== 'string') continue;
+    const key = value.trim().slice(0, LLM_LIMITS.apiKeyMaxLength);
+    if (key) out[id] = key;
+  }
+
+  if (typeof legacyKey === 'string') {
+    const key = legacyKey.trim().slice(0, LLM_LIMITS.apiKeyMaxLength);
+    if (key && !out[providerId]) out[providerId] = key;
+  }
+
+  return out;
+}
+
+function getLlmApiKey(settings) {
+  const src = settings && typeof settings === 'object' ? settings : {};
+  const providerId = resolveLlmProviderId(src.provider, src.baseUrl);
+  const keys = src.apiKeys && typeof src.apiKeys === 'object' ? src.apiKeys : {};
+  const key = keys[providerId];
+  return typeof key === 'string' ? key.trim() : '';
+}
+
+function getLlmChatUrl(settings) {
+  return llmProviderUrl(settings, 'chatPath');
+}
+
+function getLlmModelsUrl(settings) {
+  return llmProviderUrl(settings, 'modelsPath');
+}
+
+function llmProviderUrl(settings, pathKey) {
+  const src = settings && typeof settings === 'object' ? settings : {};
+  const provider = resolveLlmProvider(resolveLlmProviderId(src.provider, src.baseUrl))
+    || LLM_PROVIDERS[0];
+  const baseUrl = provider.editableUrl
+    ? (typeof src.baseUrl === 'string' ? src.baseUrl.replace(/\/+$/, '') : '')
+    : provider.baseUrl;
+  return baseUrl ? `${baseUrl}${provider[pathKey]}` : '';
+}
+
+// The export carries provider choices but never keys.
+function buildLlmExport(settings) {
+  const normalized = normalizeLlmSettings(settings);
+  return {
+    provider: normalized.provider,
+    baseUrl: normalized.baseUrl,
+    model: normalized.model,
+    temperature: normalized.temperature,
+    maxTokens: normalized.maxTokens,
+    timeoutSeconds: normalized.timeoutSeconds,
+    disableThinking: normalized.disableThinking,
+  };
 }
 
 function clampLlmNumber(value, fallback, min, max) {
@@ -74,7 +281,19 @@ function clampLlmNumber(value, fallback, min, max) {
 
 function normalizeLlmSettings(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const baseUrl = normalizeLlmBaseUrl(src.baseUrl) || LLM_DEFAULTS.baseUrl;
+  const providerId = resolveLlmProviderId(src.provider, src.baseUrl);
+  const provider = resolveLlmProvider(providerId) || LLM_PROVIDERS[0];
+
+  let baseUrl;
+  if (provider.editableUrl) {
+    const local = provider.id === 'local';
+    baseUrl = normalizeLlmBaseUrl(src.baseUrl, {
+      loopbackOnly: local,
+      defaultScheme: local ? 'http' : 'https',
+    }) || (local ? LLM_DEFAULTS.baseUrl : '');
+  } else {
+    baseUrl = provider.baseUrl;
+  }
 
   const model = typeof src.model === 'string'
     ? src.model.trim().slice(0, LLM_LIMITS.modelMaxLength)
@@ -105,18 +324,17 @@ function normalizeLlmSettings(raw) {
     ? src.disableThinking
     : LLM_DEFAULTS.disableThinking;
 
-  const apiKey = typeof src.apiKey === 'string'
-    ? src.apiKey.trim().slice(0, LLM_LIMITS.apiKeyMaxLength)
-    : '';
+  const apiKeys = normalizeLlmApiKeys(src.apiKeys, src.apiKey, providerId);
 
   return {
+    provider: providerId,
     baseUrl,
     model,
     temperature,
     maxTokens,
     timeoutSeconds,
     disableThinking,
-    apiKey,
+    apiKeys,
   };
 }
 

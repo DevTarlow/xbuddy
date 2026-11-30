@@ -142,6 +142,11 @@
       color: #5a5e67;
     }
 
+    .input-row input[readonly] {
+      opacity: 0.65;
+      cursor: default;
+    }
+
     .input-row select {
       flex: 1;
       min-width: 0;
@@ -926,22 +931,27 @@
       </button>
       <div class="collapsible-body collapsed" id="settings-body">
         <div class="settings-subsection" id="llm-settings-section">
-          <div class="settings-label" style="margin-top: 10px;">Local LLM:</div>
-          <div class="section-hint" style="margin-bottom: 8px;">Magic Reply uses an OpenAI-compatible server running on this machine.</div>
+          <div class="settings-label" style="margin-top: 10px;">LLM Provider:</div>
+          <div class="input-row" style="margin-bottom: 4px;">
+            <select id="llm-provider-select" aria-label="LLM provider"></select>
+          </div>
+          <div class="section-hint" id="llm-provider-hint" style="margin-bottom: 10px;"></div>
 
-          <div class="settings-label">Server URL:</div>
+          <div class="settings-label">API URL:</div>
           <div class="input-row" style="margin-bottom: 4px;">
             <input type="text" id="llm-url-input" placeholder="http://localhost:8080"
-              spellcheck="false" autocapitalize="off" inputmode="url" aria-label="LLM server URL" />
+              spellcheck="false" autocapitalize="off" inputmode="url" aria-label="LLM API URL" />
           </div>
-          <div class="section-hint" style="margin-bottom: 10px;">localhost or 127.0.0.1. Include the port; /v1 is added automatically.</div>
+          <div class="section-hint" id="llm-url-hint" style="margin-bottom: 10px;"></div>
 
-          <div class="settings-label">API Key (optional):</div>
+          <div class="settings-label" id="llm-key-label">API Key (optional):</div>
           <div class="input-row" style="margin-bottom: 4px;">
             <input type="password" id="llm-api-key-input" placeholder="Only if your server requires one"
               autocomplete="off" spellcheck="false" aria-label="LLM API key" />
+            <button class="btn-outline" id="llm-key-toggle-btn" type="button" aria-label="Show API key">Show</button>
           </div>
-          <div class="section-hint" style="margin-bottom: 10px;">Stored locally and never included in exports.</div>
+          <div class="section-hint" id="llm-key-status" style="margin-bottom: 4px;"></div>
+          <div class="section-hint" style="margin-bottom: 10px;">Stored in Chrome's local storage and never included in exports.</div>
 
           <div class="settings-label">Model:</div>
           <div class="input-row" style="margin-bottom: 4px;">
@@ -966,11 +976,13 @@
             <input type="number" id="llm-timeout-input" min="5" max="300" step="1" inputmode="numeric" />
           </div>
 
-          <label class="checkbox-row" for="llm-disable-thinking">
-            <input type="checkbox" id="llm-disable-thinking" />
-            <span>Disable model thinking</span>
-          </label>
-          <div class="section-hint" style="margin-left: 22px; margin-bottom: 10px;">Faster replies on reasoning models. Turn off if your server rejects it.</div>
+          <div id="llm-thinking-section">
+            <label class="checkbox-row" for="llm-disable-thinking">
+              <input type="checkbox" id="llm-disable-thinking" />
+              <span>Disable model thinking</span>
+            </label>
+            <div class="section-hint" style="margin-left: 22px; margin-bottom: 10px;">Faster replies on local reasoning models. Turn off if your server rejects it.</div>
+          </div>
 
           <button class="btn-primary" id="llm-save-btn">Save LLM Settings</button>
           <hr class="separator" />

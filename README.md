@@ -4,7 +4,7 @@
 
 <h1 align="center">X Buddy</h1>
 
-<p align="center">Keyword highlights, count-based feed rules, negative filtering, and AI reply and post drafts for X, powered by a model running on your own machine.</p>
+<p align="center">Keyword highlights, count-based feed rules, negative filtering, and AI reply and post drafts for X, powered by your choice of LLM.</p>
 
 > **X Buddy is under active development.** It works, but it is rough around the edges and X changes their site a lot. Expect a broken selector now and then. If something stops working, open an issue and include what you see.
 
@@ -25,20 +25,20 @@
 - **Backup.** Export keywords, toggles, glow color, feed rules, reply length, persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings to a JSON file, and import them on another browser.
 - **Right-click capture.** Select a word or hashtag on X and add it to either list from the context menu, with a toast confirming the add.
 - **Your voice.** A short Persona plus style toggles (casing, emojis, hashtags, exclamation marks) is added to Magic Reply, Rewrite my draft, and every drafted post. Correct my draft is the exception: it uses a fixed correction prompt so it cannot restyle your text. The built-in starter is casual and practical: concrete details, honest tradeoffs, no hype, and no AI filler. Post and Reply Examples are style references sent as few-shot turns, and **Generate Voice from My Tweets** fills your Persona and toggles from your own writing. **Favorite Emojis** saves the emojis you use most, so a generated reply or post can use one when the context fits, without forcing one into every draft. An optional Advanced rules block adds anti-slop guidance; dashes, Markdown, and (when off) hashtags are cleaned in code.
-- **Magic Reply with tones.** Open a reply, pick a tone (Generic, Agree, Connect, Disagree, Funny, or Informative), and your local model writes a draft straight into the composer. Each tone is a short instruction layered on your Persona and rules. Already typed something? Choose **Rewrite my draft** to polish it in your voice, or **Correct my draft** to fix spelling and grammar without changing your wording. Add your own tones, hide ones you do not use, and steer a draft with **Retry**, **Shorter**, **More casual**, or **Ask a question** after it lands. A Reply Length slider keeps drafts short, lets them run longer, or hands the length choice to the model. You can edit the draft before posting; the nudge pills close when you start typing, so a pill will not overwrite your edit.
+- **Magic Reply with tones.** Open a reply, pick a tone (Generic, Agree, Connect, Disagree, Funny, or Informative), and your model writes a draft straight into the composer. Each tone is a short instruction layered on your Persona and rules. Already typed something? Choose **Rewrite my draft** to polish it in your voice, or **Correct my draft** to fix spelling and grammar without changing your wording. Add your own tones, hide ones you do not use, and steer a draft with **Retry**, **Shorter**, **More casual**, or **Ask a question** after it lands. A Reply Length slider keeps drafts short, lets them run longer, or hands the length choice to the model. You can edit the draft before posting; the nudge pills close when you start typing, so a pill will not overwrite your edit.
 - **Draft Post.** In the home or profile compose box, or the compose window, type a rough idea and click **✨ Draft Post**. Your model rewrites it into one post in your voice. Edit it, then post; it never posts for you.
-- **Local LLM settings.** Point Magic Reply and Draft Post at any OpenAI-compatible server on `localhost` or `127.0.0.1`, choose the model, and tune temperature, max reply tokens, timeout, and thinking. An optional API key is supported.
-- **Stays local.** No accounts and no tracking. Most local servers need no API key; if yours does, it stays in Chrome's local storage. Your keywords, posts, and reply notes go to the model on your computer and nowhere else.
+- **Your LLM, your choice.** Pick OpenAI, Anthropic, Google Gemini, xAI, DeepSeek, Mistral, Groq, OpenRouter, Together AI, Fireworks AI, any other OpenAI-compatible endpoint, or a server on this machine. Paste your own API key, fetch the model list, and tune temperature, max reply tokens, timeout, and thinking.
+- **Keys stay local.** No accounts and no tracking. API keys live in Chrome's local storage, are never exported, and are sent only to the provider you pick. Choose **Local** and your keywords, posts, and reply notes never leave this machine; with a hosted provider, they go to that provider's API.
 
 ## What you need
 
 - Chrome 111 or newer (tested on Chrome 156)
-- A local OpenAI-compatible server. The default is `http://localhost:8080`, but you can set the URL and port in **Settings → Local LLM**.
-- A model your server can load. X Buddy does not pre-fill a model name: click **Fetch Models** in Settings, or type the exact model name your server exposes.
+- An API key from one of the supported providers, or a local OpenAI-compatible server. You only need one.
+- A model name. Click **Fetch Models** in Settings to list what your provider offers, or type the exact name.
 
-The model is not bundled. You need to run the server yourself.
+The model is not bundled. With a hosted provider you pay that provider directly; with a local server you run it yourself.
 
-### Starting a server
+### Starting a local server
 
 With llama.cpp:
 
@@ -50,7 +50,7 @@ With LM Studio, start the local server and load the model there. Use the port LM
 
 With Ollama, run `ollama serve` and use `http://localhost:11434` as the Server URL.
 
-The server must be on `localhost` or `127.0.0.1`. Remote and LAN endpoints are not supported yet.
+A local server must be on `localhost` or `127.0.0.1`. For a remote OpenAI-compatible endpoint, choose **OpenAI-compatible (custom)** and use an `https://` URL.
 
 ## Install
 
@@ -132,7 +132,7 @@ Matching posts use the new color immediately, and the choice survives reloads.
 2. Click **Export All** to download `xbuddy-config.json`
 3. On another browser, click **Import** and pick that file
 
-A full config restore replaces the current keyword lists, toggles, glow color, feed rules, reply length, Persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, and tone instructions, and updates the non-secret LLM settings (server URL, model, and generation options). The API key is never included in exports or imports. Older files that contain only `positive` and/or `negative` arrays are merged into the current lists instead of replacing them. Version 5 configs still import: their `voice` value becomes your Persona, the rest of your voice settings are left alone, and custom tones already on this browser are kept. Version 6 files import everything except the new favorite emoji list, which is left as it is on this browser; version 7 files include it.
+A full config restore replaces the current keyword lists, toggles, glow color, feed rules, reply length, Persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, and tone instructions, and updates the non-secret LLM settings (provider, API URL, model, and generation options). **API keys are never included in exports or imports.** Older files that contain only `positive` and/or `negative` arrays are merged into the current lists instead of replacing them. Version 5 configs still import: their `voice` value becomes your Persona, the rest of your voice settings are left alone, and custom tones already on this browser are kept. Version 6 files import everything except the favorite emoji list, which is left as it is on this browser; version 7 files include it. Version 8 files add the selected LLM provider; an older file maps its API URL to Local (localhost) or Custom (anything else).
 
 ### Add a keyword from the page
 
@@ -142,24 +142,24 @@ A full config restore replaces the current keyword lists, toggles, glow color, f
 
 Right-clicking a hashtag selects it for you. A leading `#` is stripped, so adding `#AI` stores `AI` and matches both hashtag and plain mentions. If the word is already in that list, a toast says so instead of adding it twice.
 
-### Configure your local LLM
+### Choose your LLM provider
 
 1. Click the X Buddy icon and expand **Settings**
-2. Under **Local LLM**, enter the **Server URL** (for example `http://localhost:8080` or `http://localhost:11434`)
-3. Click **Fetch Models** and choose a model (the first one is filled in when the field is empty), or type the model name yourself
-4. Add an **API Key** only if your server requires one
-5. Adjust **Temperature**, **Max reply tokens**, **Timeout**, and **Disable model thinking** as needed
+2. Pick a provider under **LLM Provider**. The API URL fills in for you; **Local** and **OpenAI-compatible (custom)** keep it editable
+3. Paste your API key. Hosted providers require one; a local server usually does not
+4. Click **Fetch Models** and choose a model (the first one is filled in when the field is empty), or type the model name yourself
+5. Adjust **Temperature**, **Max reply tokens**, and **Timeout**. **Disable model thinking** only appears for the local provider
 6. Click **Save LLM Settings**
 
-The status dot next to the title shows whether the saved server and model are ready: **Connected**, **Offline**, or **No model**. Magic Reply and Draft Post use the saved settings immediately; you do not need to reload the extension or x.com.
+The status dot next to the title shows whether the saved provider and model are ready: **Connected**, **No key**, **No model**, **Key rejected**, or **Unreachable**. Magic Reply and Draft Post use the saved settings immediately; you do not need to reload the extension or x.com.
 
-The Server URL must be `localhost` or `127.0.0.1`. Include the port; the extension adds `/v1` for you. If your server does not expose `/v1/models`, **Fetch Models** will fail, but you can still type the model name and save. The API key is stored in Chrome's local storage and is never included in exports.
+Hosted providers use their fixed API URL. For **OpenAI-compatible (custom)**, enter an `https://` URL (a `localhost` URL may use `http://`); `/v1` is added for you. Some servers do not expose `/v1/models`, so **Fetch Models** can fail; type the model name and click **Save LLM Settings** anyway. The suggested model for a hosted provider is a starting point and can go stale: if a request says the model was not found, click **Fetch Models**. API keys are stored in Chrome's local storage, sent only to the selected provider, and never included in exports.
 
 <p align="center">
-  <img src="llm-settings.png" width="340" alt="X Buddy Settings showing the Local LLM server URL, model, and generation options" />
+  <img src="llm-settings.png" width="340" alt="X Buddy Settings showing the LLM provider dropdown, API URL, masked API key, model, and generation options" />
 </p>
 
-<p align="center"><em>Settings → Local LLM: server, model, and generation options.</em></p>
+<p align="center"><em>Settings → LLM Provider: pick a provider, paste a key, and choose a model.</em></p>
 
 ### Draft a reply
 
@@ -171,7 +171,7 @@ The Server URL must be `localhost` or `127.0.0.1`. Include the port; the extensi
 
 The reply goes into the composer, not straight to X. You always get the final say. Replies stay warm and on the poster's side. The one exception is **Disagree**, which offers a friendly counterpoint.
 
-**Rewrite my draft** is for a reply you already wrote. It rewrites your text in your voice instead of answering the post from scratch, keeping your point, facts, opinion, and tone. It does not apply Reply Length; use **Shorter** or **More casual** on the nudge pills if you want it tighter. If the composer is empty, the button says **Write a draft first** and sends no request. On a small local model, a very long post is shortened as context so the request still fits the window; your draft keeps priority.
+**Rewrite my draft** is for a reply you already wrote. It rewrites your text in your voice instead of answering the post from scratch, keeping your point, facts, opinion, and tone. It does not apply Reply Length; use **Shorter** or **More casual** on the nudge pills if you want it tighter. If the composer is empty, the button says **Write a draft first** and sends no request. On a small model with a short context window, a very long post is shortened as context so the request still fits; your draft keeps priority.
 
 **Correct my draft** fixes spelling, typos, missing words, verb tense, apostrophes, and punctuation only. It keeps your exact wording, order, tone, casual lowercase style, fragments, emoji, hashtags, links, and @mentions. It does not apply the Persona, style toggles, Advanced rules, Reply Length, or Favorite Emojis, and it never adds a new thought or a closer. It does not show the nudge pills. If the draft is already correct, the button says **No fixes needed** and leaves the composer alone. If the model changes the draft too much, or adds or removes an emoji, X Buddy rejects the result and leaves your text untouched instead of replacing it. An empty composer says **Write a draft first**, and a draft over 4,000 characters is rejected before a request is sent.
 
@@ -185,7 +185,7 @@ The reply goes into the composer, not straight to X. You always get the final sa
 4. Wait a moment while your model rewrites the note into one post in your voice
 5. Edit it, then post
 
-Draft Post uses the same local model and the same **Persona** and rules as Magic Reply, plus your **Post Examples** for style. It replaces the text in the composer and never posts for you. It strips labels, surrounding quotes, code fences, stray Markdown, em/en dashes, and hashtags (when the style toggle is off). If the result is over 280 characters, X Buddy shows a warning; it never truncates your text, so you can edit it yourself. If the composer is empty, the button says **Add an idea first** and sends no request. It creates one post, not a thread. If the home compose box is collapsed, click into it first so the button can appear. After a draft lands, the nudge pills let you retry it, shorten it, make it more casual, or end it with a question without changing your settings.
+Draft Post uses the same provider and model and the same **Persona** and rules as Magic Reply, plus your **Post Examples** for style. It replaces the text in the composer and never posts for you. It strips labels, surrounding quotes, code fences, stray Markdown, em/en dashes, and hashtags (when the style toggle is off). If the result is over 280 characters, X Buddy shows a warning; it never truncates your text, so you can edit it yourself. If the composer is empty, the button says **Add an idea first** and sends no request. It creates one post, not a thread. If the home compose box is collapsed, click into it first so the button can appear. After a draft lands, the nudge pills let you retry it, shorten it, make it more casual, or end it with a question without changing your settings.
 
 ### Set reply length
 
@@ -209,7 +209,7 @@ The built-in Persona is a starter you can keep or replace. It writes the way a p
 
 **Your Examples** are style references sent to the model as example turns, not facts to reuse. **Post Examples** are used only by Draft Post; **Reply Examples** are used only by Magic Reply. Separate examples with a line containing only `---`. Reply Examples use one `Post:` / `Reply:` pair per block, and blocks without both labels are skipped. Leave a box empty to skip that set. To protect small-context models, only six examples and about 2,400 characters of example text are sent, and long sets are trimmed to whole examples rather than cut mid-example. **Restore Default** brings the built-in examples back.
 
-**Generate Voice from My Tweets** is the fast way to start: paste 5 to 10 of your own posts or replies, click the button, and your local model suggests a Persona and style. Review the result, then click **Save Voice**. It needs a saved model and sends the samples only to your local server.
+**Generate Voice from My Tweets** is the fast way to start: paste 5 to 10 of your own posts or replies, click the button, and your model suggests a Persona and style. Review the result, then click **Save Voice**. It needs a saved model, and the samples go to the provider you selected.
 
 **Advanced / Anti-Slop Rules** holds the longer rule text for power users. Turn **Use the anti-slop rules** off to send only your Persona and style; formatting cleanup still runs. **Import .md/.txt** loads a rules file (frontmatter is removed), and **Restore Default** brings the starter rules back.
 
@@ -236,14 +236,16 @@ Each tone's instruction is saved separately and added after your Persona and rul
 
 | What you see | What to try |
 |---|---|
-| `Failed — Could not reach LLM server at ...` | Make sure your LLM server is running and **Settings → Local LLM** points at the right URL and port. Then reload the extension in `chrome://extensions` and refresh x.com. |
+| `Failed — Could not reach ...` | For **Local**, make sure the server is running and **Settings → LLM Provider** points at the right URL and port. For a hosted provider, check your network and that the provider's API is reachable. Then reload the extension in `chrome://extensions` and refresh x.com. |
 | `Background unavailable — reload the extension` | The extension was reloaded while the tab stayed open. Refresh x.com. |
-| Popup says **Offline** | The server is not reachable at the saved Server URL. Start it, check the URL and port in **Settings → Local LLM**, then reopen the popup. If Magic Reply or Draft Post still works, your server may not expose `/v1/models`, which the status check uses. |
-| Popup says **No model** | Open **Settings → Local LLM**, click **Fetch Models** and choose one, or type the model name, then click **Save LLM Settings**. Magic Reply and Draft Post need a model. |
-| `Failed — LLM server rejected the API key` | Check the API key in **Settings → Local LLM**, or clear it if your server does not use one. |
-| `Failed — LLM endpoint or model not found` | Check the Server URL and model name. Click **Fetch Models** to see what the server offers, or type the model name manually. |
-| `Failed — LLM request timed out ...` | Increase **Timeout (seconds)** in **Settings → Local LLM**, or use a smaller model. |
-| **Fetch Models** fails | Not every server exposes `/v1/models`. Check the URL, or type the exact model name and click **Save LLM Settings** anyway. |
+| Popup says **Unreachable** | The provider did not answer at the saved API URL. For **Local**, start the server and check the URL and port in **Settings → LLM Provider**. For a hosted provider, check your network. If Magic Reply or Draft Post still works, the provider may not expose `/v1/models`, which the status check uses. |
+| Popup says **No key** | Open **Settings → LLM Provider**, paste the API key for the selected provider, and click **Save LLM Settings**. Hosted providers require a key. |
+| Popup says **No model** | Open **Settings → LLM Provider**, click **Fetch Models** and choose one, or type the model name, then click **Save LLM Settings**. Magic Reply and Draft Post need a model. |
+| Popup says **Key rejected** | The provider refused the saved key. Check it in **Settings → LLM Provider**, or switch providers to use a different saved key. |
+| `Failed — OpenAI rejected the API key` (or another provider) | The saved key for that provider is wrong or revoked. Paste a new one in **Settings → LLM Provider** and save. A local server that does not use a key can leave the field empty. |
+| `Failed — LLM endpoint or model not found` | Check the API URL and model name. Click **Fetch Models** to see what the provider offers, or type the model name manually. A hosted provider's suggested model can go stale; Fetch Models lists the current ones. |
+| `Failed — LLM request timed out ...` | Increase **Timeout (seconds)** in **Settings → LLM Provider**, or use a smaller model. |
+| **Fetch Models** fails | Not every server exposes `/v1/models`. Check the API URL and key, or type the exact model name and click **Save LLM Settings** anyway. |
 | No glow | Check that the keyword is in the positive list and the positive toggle is on. Keywords match whole words only, so `ai` will not match `rain`. If the glow is there but hard to see, open **Settings** and pick a brighter color. If X Buddy does nothing at all, check for a **Grant access** banner in the popup and allow site access. |
 | X Buddy does nothing on a tab | Open the popup. If it shows **Grant access**, click it and allow x.com and twitter.com. You can also set **Site access** to **On all sites** for X Buddy at `chrome://extensions`; **On click** means the page stays inactive until you click the icon and refresh. |
 | A post I want to read is hidden | Check the negative list and the negative toggle. A negative keyword wins over a positive glow. Remove the word, or turn negative filtering off, to bring the post back. |
@@ -263,7 +265,7 @@ Each tone's instruction is saved separately and added after your Persona and rul
 | Draft Post does not sound like my examples | Put a few of your own short posts in **Post Examples**, and keep **Your Persona** specific: who you are, how you sound, and the rules you care about. Remove rules that do not fit your writing. Very long voices can be truncated. |
 | Replies or drafts sound generic | Edit **Your Persona** to describe you and your topics, and add a few of your own posts to **Post Examples** or **Reply Examples**. The built-in voice is a starter, not a fixed style. |
 | My favorite emojis never appear | Check that **Emojis** under **Your Persona** is Light or Expressive, not Off, and that the list is not empty. Favorites are a preference, not a rule: the model uses one only when it fits the context, so serious, sad, and informational drafts may get none. A small model may ignore the list; retry or add the emoji yourself. |
-| **Generate Voice from My Tweets** fails | Choose a model in **Settings → Local LLM** first. Small models sometimes return text that is not the requested JSON; click the button again, or fill the Persona by hand. |
+| **Generate Voice from My Tweets** fails | Choose a provider model in **Settings → LLM Provider** first. Small models sometimes return text that is not the requested JSON; click the button again, or fill the Persona by hand. |
 | Hashtags still appear | Set **Hashtags** to **Off** in **Your Persona**. Cleanup removes hashtags from the final text when it is off. If the old text is still there, click **Magic Reply** or **Draft Post** again; cleanup runs on new drafts. |
 | Nudge pills did not appear | They appear after a successful insert and dismiss when you click away, after about 30 seconds, when the composer closes, or when you start editing the draft. Generate the draft again to bring them back. |
 | A custom tone is missing from the menu | Check **Show in the Magic Reply menu** under **Reply Tones**. At least one tone always stays visible. |
@@ -271,21 +273,15 @@ Each tone's instruction is saved separately and added after your Persona and rul
 | Tone menu does not open | Reload the extension at `chrome://extensions`; open X tabs reattach automatically. If the menu still does not appear, refresh x.com. The menu is injected next to the reply send button on the classic layout. |
 | Right-click menu is missing | Reload the extension at `chrome://extensions`. Chrome creates the menus on install and startup, so a fresh reload or browser restart picks them up. |
 | Features disappear after an extension update | X Buddy normally refreshes an open X tab to bring the new build in. A tab with an unsent draft is left alone; finish or clear the draft, then switch away and back, or refresh x.com. |
-| Import says **Invalid config file** | Use a file created by **Export All**. Import accepts X Buddy version 1, 2, 3, 4, 5, 6, and 7 configs, or older files with `positive` and/or `negative` arrays. |
+| Import says **Invalid config file** | Use a file created by **Export All**. Import accepts X Buddy version 1 through 8 configs, or older files with `positive` and/or `negative` arrays. |
 
-## What's new in 1.8.0
+## What's new in 1.9.0
 
-- **A shorter voice that local models follow.** The built-in Persona, rules, and reply/post cues are trimmed to remove duplicate instructions. Formatting is enforced in code instead of repeated in the prompt.
-- **Your voice, split into parts.** Persona, style toggles (casing, emojis, hashtags, exclamation marks), Post and Reply Examples, and a collapsible Advanced rules block. Saved old Writing Voices upgrade automatically: an unedited default becomes the new Persona, and a hand-edited voice is kept as your Persona.
-- **Starter Reply Examples.** Four new Post/Reply pairs show the reply voice and are sent as real few-shot turns. Post Examples work the same way for Draft Post, capped at six turns and about 2,400 characters so a long custom set cannot crowd out the post on a 4k–8k model.
-- **Generate Voice from My Tweets.** Paste 5 to 10 of your own posts or replies and your local model suggests a Persona and style.
-- **Custom reply tones.** Add, edit, hide, and delete tones instead of being limited to the six built-ins. Deleting the selected tone falls back to Generic or the first visible built-in tone.
-- **Nudge pills.** After Magic Reply, Rewrite my draft, or Draft Post inserts a draft, retry it, shorten it, make it more casual, or end it with a question in one click. The pills close when you edit the draft, so a nudge never overwrites a manual tweak.
-- **Rewrite my draft.** The Magic Reply menu can polish a reply you already typed in your voice, keeping your point and roughly your length instead of answering the post from scratch. The request now stays inside a 4k local context window, trimming long post context rather than your draft.
-- **Correct my draft.** A second action under Rewrite my draft fixes spelling, grammar, and punctuation without restyling the reply. It keeps your wording, emoji, hashtags, links, and casual style, says **No fixes needed** when the draft is already correct, and rejects a model rewrite instead of replacing your text.
-- **Favorite emojis.** Save the emojis you use most and let a generated reply or Draft Post use one when the context fits. Favorites are optional, respect the Emojis style toggle, and are included in backups.
-- **Cleaner output.** Em/en dashes, Markdown, and hashtags (when off) are removed deterministically, while CLI flags (`--flag`), hyphenated technical terms, and negative numbers are left alone. A generated draft that uses a banned stock phrase gets one rewrite, then a clean strip.
-- **Config version 7.** Export/import carries favorite emojis as well as the version 6 fields; older files still import, and a version 6 file leaves any favorites already on this browser alone.
+- **Pick your LLM provider.** Choose OpenAI, Anthropic, Google Gemini, xAI, DeepSeek, Mistral, Groq, OpenRouter, Together AI, Fireworks AI, any other OpenAI-compatible endpoint, or a local server. One dropdown controls Magic Reply, Rewrite my draft, Correct my draft, Draft Post, and Generate Voice from My Tweets.
+- **Bring your own key.** Keys are stored per provider, so switching back and forth does not lose one. The field is masked with a show/hide toggle and a saved-key status. Keys are never logged, never exported, and are sent only to the provider you selected.
+- **Local is still the default.** Existing settings upgrade to **Local** with no action, and no post is sent anywhere unless you pick a hosted provider.
+- **Clearer connection status.** The popup now distinguishes **Connected**, **No key**, **No model**, **Key rejected**, and **Unreachable** instead of folding everything into Offline.
+- **Config version 8.** Export/import records the selected provider as well as the API URL, model, and generation options. Version 1 through 7 files still import, and their URL maps to Local or Custom.
 
 ## Status
 
@@ -299,7 +295,7 @@ X Buddy is an early build. What is done and what is next:
 - [x] Configurable glow color
 - [x] Full-config export/import
 - [x] Right-click keyword capture
-- [x] Magic Reply with a local model
+- [x] Magic Reply with any supported model
 - [x] Rewrite my draft in the Magic Reply menu
 - [x] Correct my draft for spelling and grammar only
 - [x] Persona, style toggles, favorite emojis, and editable anti-slop rules
@@ -307,9 +303,9 @@ X Buddy is an early build. What is done and what is next:
 - [x] Generate Voice from My Tweets
 - [x] Six built-in reply tones plus custom tones you can hide or delete
 - [x] Nudge pills for retry, shorter, casual, and question
-- [x] Draft Post with a local model
+- [x] Draft Post with any supported model
 - [x] Adjustable reply length
-- [x] LLM settings for the server URL, model, and generation options
+- [x] LLM provider picker with per-provider API keys, URL, model, and generation options
 - [ ] Support X's new web layout
 - [ ] Chrome Web Store release
 
@@ -319,9 +315,9 @@ X started testing a new web layout for logged-in users in late 2026. It removes 
 
 - The extension asks for `storage` so it can remember your keywords, `contextMenus` so you can right-click text to add it to a list, and `scripting` so it can reattach its page script to X tabs that were already open when the extension started or updated. `scripting` is used only on x.com and twitter.com.
 - Feed rules read follower, following, comment, like, and repost counts from the post data X already loaded. They add no permissions and make no extra requests.
-- It can talk to `x.com`, `twitter.com`, and the local LLM server you configure (`localhost` or `127.0.0.1` only). That is it.
-- Your keyword lists, feed rules, reply length, Persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings live in Chrome's local storage. The optional API key is stored there in plain text and is excluded from exports. The voice settings, favorite emojis, and examples are included in exports.
-- Posts, reply notes, reply drafts you rewrite or correct, your voice settings, and any samples you paste into **Generate Voice from My Tweets** are sent to your own model server. Nothing is sent to us, and there is no analytics or remote code.
+- It can talk to `x.com`, `twitter.com`, the API host of the provider you select, and a local LLM server you configure (`localhost` or `127.0.0.1`). That is it.
+- Your keyword lists, feed rules, reply length, Persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings live in Chrome's local storage. API keys are stored there in plain text and are excluded from exports. The voice settings, favorite emojis, and examples are included in exports.
+- Posts, reply notes, reply drafts you rewrite or correct, your voice settings, and any samples you paste into **Generate Voice from My Tweets** are sent to the model provider you choose. With **Local**, that is a server on your own machine. Nothing is sent to us, and there is no analytics or remote code.
 
 ## License
 

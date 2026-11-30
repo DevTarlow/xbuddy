@@ -4,9 +4,23 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../shared.js', import.meta.url), 'utf8');
-const context = vm.createContext({});
+// shared.js parses provider URLs, so the sandbox needs the URL global.
+const context = vm.createContext({ URL });
 
 const EXPORTS = [
+  'LLM_PROVIDERS',
+  'LLM_PROVIDER_IDS',
+  'LLM_DEFAULTS',
+  'LLM_LIMITS',
+  'resolveLlmProvider',
+  'isLoopbackHost',
+  'normalizeLlmBaseUrl',
+  'resolveLlmProviderId',
+  'normalizeLlmSettings',
+  'getLlmApiKey',
+  'getLlmChatUrl',
+  'getLlmModelsUrl',
+  'buildLlmExport',
   'TONE_PROMPT_PREFIX',
   'DEFAULT_TONE_ID',
   'TONES',
@@ -1030,4 +1044,172 @@ test('classifyComposerSurface falls back to route and dialog context', () => {
     'post'
   );
   assert.equal(S.classifyComposerSurface({ pathname: '/home' }), 'post');
+});
+
+// ===== LLM providers and settings =====
+
+const CLOUD_PROVIDER_IDS = [
+  'openai', 'anthropic', 'gemini', 'xai', 'deepseek',
+  'mistral', 'groq', 'openrouter', 'together', 'fireworks',
+];
+
+test('the provider registry covers the ten hosted providers plus local and custom', () => {
+  assert.deepEqual(
+    [...S.LLM_PROVIDER_IDS].sort(),
+    [...CLOUD_PROVIDER_IDS, 'local', 'custom'].sort()
+  );
+  assert.equal(new Set(S.LLM_PROVIDER_IDS).size, S.LLM_PROVIDER_IDS.length);
+
+  for (const id of CLOUD_PROVIDER_IDS) {
+    const provider = S.resolveLlmProvider(id);
+    assert.ok(provider, id);
+    assert.match(provider.baseUrl, /^https:\/\//, id);
+    assert.equal(new URL(provider.baseUrl).hostname, provider.host, id);
+    assert.ok(provider.chatPath.startsWith('/'), id);
+    assert.ok(provider.modelsPath.startsWith('/'), id);
+    assert.equal(provider.editableUrl, false, id);
+    assert.equal(provider.requiresKey, true, id);
+    assert.ok(provider.defaultModel, id);
+  }
+
+  assert.equal(S.resolveLlmProvider('nope'), null);
+  assert.equal(S.resolveLlmProvider(undefined), null);
+});
+
+test('normalizeLlmBaseUrl allows loopback http and remote https only', () => {
+  assert.equal(S.normalizeLlmBaseUrl('http://localhost:8080'), 'http://localhost:8080');
+  assert.equal(S.normalizeLlmBaseUrl('127.0.0.1:1234'), 'http://127.0.0.1:1234');
+  assert.equal(S.normalizeLlmBaseUrl('https://api.example.com/v1'), 'https://api.example.com');
+  assert.equal(
+    S.normalizeLlmBaseUrl('api.example.com', { defaultScheme: 'https' }),
+    'https://api.example.com'
+  );
+  assert.equal(
+    S.normalizeLlmBaseUrl('https://api.example.com/v1/chat/completions'),
+    'https://api.example.com'
+  );
+
+  // Remote http, credentials, odd schemes, and non-loopback local URLs fail.
+  assert.equal(S.normalizeLlmBaseUrl('http://api.example.com'), '');
+  assert.equal(S.normalizeLlmBaseUrl('ftp://api.example.com'), '');
+  assert.equal(S.normalizeLlmBaseUrl('https://user:pass@api.example.com'), '');
+  assert.equal(S.normalizeLlmBaseUrl('https://api.example.com', { loopbackOnly: true }), '');
+});
+
+test('legacy local settings migrate to the local provider and key map', () => {
+  const settings = S.normalizeLlmSettings({
+    baseUrl: 'http://localhost:8080',
+    model: 'm',
+    apiKey: ' secret ',
+  });
+
+  assert.equal(settings.provider, 'local');
+  assert.equal(settings.baseUrl, 'http://localhost:8080');
+  assert.deepEqual({ ...settings.apiKeys }, { local: 'secret' });
+  assert.equal('apiKey' in settings, false);
+  assert.equal(S.getLlmApiKey(settings), 'secret');
+});
+
+test('a known provider owns its URL and keeps the per-provider keys', () => {
+  const settings = S.normalizeLlmSettings({
+    provider: 'openai',
+    baseUrl: 'https://evil.example',
+    apiKey: 'sk-openai',
+    apiKeys: { anthropic: 'sk-ant', nope: 'x' },
+  });
+
+  assert.equal(settings.baseUrl, 'https://api.openai.com');
+  assert.equal(settings.apiKeys.openai, 'sk-openai');
+  assert.equal(settings.apiKeys.anthropic, 'sk-ant');
+  assert.equal('nope' in settings.apiKeys, false);
+  assert.equal(S.getLlmApiKey(settings), 'sk-openai');
+});
+
+test('missing or unknown providers derive from the saved URL', () => {
+  assert.equal(S.resolveLlmProviderId(undefined, 'http://127.0.0.1:8080'), 'local');
+  assert.equal(S.resolveLlmProviderId(undefined, 'https://api.example.com'), 'custom');
+  assert.equal(S.resolveLlmProviderId('bogus', 'https://api.example.com'), 'custom');
+  assert.equal(S.resolveLlmProviderId('', ''), 'local');
+
+  const remote = S.normalizeLlmSettings({ baseUrl: 'https://api.example.com/v1', model: 'm' });
+  assert.equal(remote.provider, 'custom');
+  assert.equal(remote.baseUrl, 'https://api.example.com');
+});
+
+test('fresh settings default to a local server with no model', () => {
+  const settings = S.normalizeLlmSettings(undefined);
+  assert.equal(settings.provider, 'local');
+  assert.equal(settings.baseUrl, 'http://localhost:8080');
+  assert.equal(settings.model, '');
+  assert.deepEqual({ ...settings.apiKeys }, {});
+  assert.equal(S.getLlmApiKey(settings), '');
+});
+
+test('local keeps its own URL and falls back when it is not loopback', () => {
+  const remote = S.normalizeLlmSettings({ provider: 'local', baseUrl: 'https://api.example.com' });
+  assert.equal(remote.baseUrl, S.LLM_DEFAULTS.baseUrl);
+
+  const custom = S.normalizeLlmSettings({ provider: 'custom', baseUrl: 'https://api.example.com' });
+  assert.equal(custom.baseUrl, 'https://api.example.com');
+});
+
+test('normalizeLlmSettings drops empty, overlong, and unknown-provider keys', () => {
+  const settings = S.normalizeLlmSettings({
+    provider: 'openai',
+    apiKeys: {
+      openai: '   ',
+      anthropic: 'x'.repeat(S.LLM_LIMITS.apiKeyMaxLength + 20),
+      nope: 'key',
+    },
+  });
+
+  assert.deepEqual({ ...settings.apiKeys }, {
+    anthropic: 'x'.repeat(S.LLM_LIMITS.apiKeyMaxLength),
+  });
+  assert.equal(S.getLlmApiKey(settings), '');
+});
+
+test('LLM request URLs follow each provider path', () => {
+  const openai = S.normalizeLlmSettings({ provider: 'openai', model: 'm' });
+  assert.equal(S.getLlmChatUrl(openai), 'https://api.openai.com/v1/chat/completions');
+  assert.equal(S.getLlmModelsUrl(openai), 'https://api.openai.com/v1/models');
+
+  const anthropic = S.normalizeLlmSettings({ provider: 'anthropic' });
+  assert.equal(S.getLlmChatUrl(anthropic), 'https://api.anthropic.com/v1/messages');
+  assert.equal(S.getLlmModelsUrl(anthropic), 'https://api.anthropic.com/v1/models');
+
+  const gemini = S.normalizeLlmSettings({ provider: 'gemini' });
+  assert.equal(
+    S.getLlmChatUrl(gemini),
+    'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
+  );
+  assert.equal(
+    S.getLlmModelsUrl(gemini),
+    'https://generativelanguage.googleapis.com/v1beta/openai/models'
+  );
+
+  const groq = S.normalizeLlmSettings({ provider: 'groq' });
+  assert.equal(S.getLlmChatUrl(groq), 'https://api.groq.com/openai/v1/chat/completions');
+
+  const custom = S.normalizeLlmSettings({
+    provider: 'custom',
+    baseUrl: 'https://api.example.com/v1',
+  });
+  assert.equal(S.getLlmChatUrl(custom), 'https://api.example.com/v1/chat/completions');
+
+  assert.equal(S.getLlmChatUrl({ provider: 'custom', baseUrl: '' }), '');
+});
+
+test('the export carries provider settings but never API keys', () => {
+  const exported = S.buildLlmExport({
+    provider: 'anthropic',
+    apiKeys: { anthropic: 'sk-ant-secret' },
+    model: 'claude',
+  });
+
+  assert.equal(exported.provider, 'anthropic');
+  assert.equal(exported.baseUrl, 'https://api.anthropic.com');
+  assert.equal('apiKey' in exported, false);
+  assert.equal('apiKeys' in exported, false);
+  assert.equal(JSON.stringify(exported).includes('sk-ant-secret'), false);
 });

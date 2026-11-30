@@ -1,8 +1,8 @@
 // ===== X Buddy — Background Service Worker =====
-// The LLM request must happen here, not in the content script.
-// Chrome now blocks page-origin requests from x.com to loopback (localhost)
-// via Local Network Access. Extension pages/service workers with the
-// localhost host permission are allowed to make the request.
+// The LLM request must happen here, not in the content script. Chrome blocks
+// page-origin requests from x.com to loopback (localhost) via Local Network
+// Access; the service worker has the host permissions and is allowed. Requests
+// to a hosted provider go straight to that provider's API host.
 
 importScripts('shared.js');
 
@@ -29,20 +29,68 @@ async function resolveLlmSettings(overrides) {
   const merged = stored && typeof stored === 'object' ? { ...stored } : {};
   if (overrides && typeof overrides === 'object') {
     for (const key of [
-      'baseUrl', 'model', 'temperature', 'maxTokens',
-      'timeoutSeconds', 'disableThinking', 'apiKey',
+      'provider', 'baseUrl', 'model', 'temperature', 'maxTokens',
+      'timeoutSeconds', 'disableThinking',
     ]) {
       if (overrides[key] !== undefined) merged[key] = overrides[key];
+    }
+
+    // A key typed into Fetch Models overrides the saved key for this provider
+    // without touching the other providers' keys.
+    if (overrides.apiKey !== undefined) {
+      const providerId = resolveLlmProviderId(
+        overrides.provider ?? merged.provider,
+        overrides.baseUrl ?? merged.baseUrl
+      );
+      const keys = merged.apiKeys && typeof merged.apiKeys === 'object'
+        ? { ...merged.apiKeys }
+        : {};
+      const typed = typeof overrides.apiKey === 'string' ? overrides.apiKey.trim() : '';
+      if (typed) keys[providerId] = typed;
+      else delete keys[providerId];
+      merged.apiKeys = keys;
+      delete merged.apiKey;
     }
   }
 
   return normalizeLlmSettings(merged);
 }
 
+function activeLlmProvider(settings) {
+  return resolveLlmProvider(settings?.provider)
+    || resolveLlmProvider(resolveLlmProviderId(settings?.provider, settings?.baseUrl))
+    || resolveLlmProvider('local');
+}
+
+function assertLlmConnection(settings) {
+  const provider = activeLlmProvider(settings);
+  if (!settings.baseUrl) throw new Error('Add an API URL in Settings');
+  if (provider.requiresKey && !getLlmApiKey(settings)) {
+    throw new Error(`No API key saved for ${provider.label} — add one in Settings`);
+  }
+  return provider;
+}
+
+function assertLlmReady(settings) {
+  if (!settings.model) throw new Error('No model selected — choose one in Settings');
+  return assertLlmConnection(settings);
+}
+
 function llmHeaders(settings, withContentType = false) {
+  const provider = activeLlmProvider(settings);
+  const key = getLlmApiKey(settings);
   const headers = {};
   if (withContentType) headers['Content-Type'] = 'application/json';
-  if (settings.apiKey) headers.Authorization = `Bearer ${settings.apiKey}`;
+
+  if (provider.auth === 'x-api-key') {
+    if (key) headers['x-api-key'] = key;
+    headers['anthropic-version'] = '2023-06-01';
+    // Anthropic asks for this header on browser-originated requests.
+    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+    return headers;
+  }
+
+  if (key) headers.Authorization = `Bearer ${key}`;
   return headers;
 }
 
@@ -50,9 +98,10 @@ function isTimeoutError(err) {
   return err?.name === 'TimeoutError' || err?.name === 'AbortError';
 }
 
-async function llmHttpError(resp) {
+async function llmHttpError(resp, provider) {
+  const label = provider?.label || 'LLM';
   if (resp.status === 401 || resp.status === 403) {
-    return new Error('LLM server rejected the API key');
+    return new Error(`${label} rejected the API key`);
   }
   if (resp.status === 404) {
     return new Error('LLM endpoint or model not found');
@@ -169,27 +218,45 @@ function withExamplesCaveat(systemPrompt, turns) {
 // Shared by Magic Reply and Draft Post. Returns the raw completion; each caller
 // applies its own cleanup.
 async function requestCompletion(settings, systemPrompt, userPrompt, turns = []) {
-  const body = JSON.stringify({
-    model: settings.model,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      ...turns,
-      { role: 'user', content: userPrompt },
-    ],
-    temperature: settings.temperature,
-    max_tokens: settings.maxTokens,
-    // Reasoning models spend tokens on thinking. Thinking adds ~5s of latency
-    // and occasionally leaves the model with a reasoning-only completion; this
-    // server (llama.cpp) honours the standard chat-template switch. Only send
-    // the switch when the user has it enabled.
-    ...(settings.disableThinking
-      ? { chat_template_kwargs: { enable_thinking: false } }
-      : {}),
-  });
+  const provider = assertLlmReady(settings);
+  const messages = [
+    { role: 'system', content: systemPrompt },
+    ...turns,
+    { role: 'user', content: userPrompt },
+  ];
+
+  let body;
+  if (provider.api === 'anthropic') {
+    // Anthropic takes the system prompt as a top-level string and only
+    // user/assistant turns in messages. Its temperature range is 0–1.
+    body = JSON.stringify({
+      model: settings.model,
+      max_tokens: settings.maxTokens,
+      temperature: Math.min(1, settings.temperature),
+      system: messages
+        .filter((message) => message.role === 'system')
+        .map((message) => message.content)
+        .join('\n\n'),
+      messages: messages.filter((message) => message.role !== 'system'),
+    });
+  } else {
+    body = JSON.stringify({
+      model: settings.model,
+      messages,
+      temperature: settings.temperature,
+      max_tokens: settings.maxTokens,
+      // Reasoning models spend tokens on thinking. Only the local server is
+      // known to accept this chat-template switch; hosted APIs reject unknown
+      // fields, and it saves latency on reasoning models.
+      ...(provider.supportsThinking && settings.disableThinking
+        ? { chat_template_kwargs: { enable_thinking: false } }
+        : {}),
+    });
+  }
 
   let resp;
   try {
-    resp = await fetch(`${settings.baseUrl}/v1/chat/completions`, {
+    resp = await fetch(getLlmChatUrl(settings), {
       method: 'POST',
       headers: llmHeaders(settings, true),
       body,
@@ -199,16 +266,22 @@ async function requestCompletion(settings, systemPrompt, userPrompt, turns = [])
     if (isTimeoutError(err)) {
       throw new Error(`LLM request timed out after ${settings.timeoutSeconds}s — increase Timeout`);
     }
-    throw new Error(`Could not reach LLM server at ${settings.baseUrl}`);
+    throw new Error(`Could not reach ${provider.label} at ${settings.baseUrl}`);
   }
 
-  if (!resp.ok) throw await llmHttpError(resp);
+  if (!resp.ok) throw await llmHttpError(resp, provider);
 
   let data;
   try {
     data = await resp.json();
   } catch {
     throw new Error('LLM returned an unreadable response');
+  }
+
+  if (provider.api === 'anthropic') {
+    const text = extractAnthropicText(data);
+    if (text) return text;
+    throw new Error('Unexpected LLM response');
   }
 
   const choice = data?.choices?.[0];
@@ -223,6 +296,18 @@ async function requestCompletion(settings, systemPrompt, userPrompt, turns = [])
   }
 
   throw new Error('Unexpected LLM response');
+}
+
+function extractAnthropicText(data) {
+  const content = data?.content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .filter((part) => part
+      && typeof part.text === 'string'
+      && (part.type === 'text' || part.type === undefined))
+    .map((part) => part.text)
+    .join('')
+    .trim();
 }
 
 // Clean once, then allow exactly one rewrite when a banned stock phrase slips
@@ -264,9 +349,7 @@ async function generateReply(postText, toneId, nudgeId) {
   if (!post) throw new Error('No post text to reply to');
 
   const settings = await resolveLlmSettings();
-  if (!settings.model) {
-    throw new Error('No model selected — choose one in Settings');
-  }
+  assertLlmReady(settings);
 
   const [voice, tone, replyLength, replyExamples] = await Promise.all([
     loadVoiceConfig(),
@@ -297,9 +380,7 @@ async function generatePost(note, nudgeId) {
   if (!source) throw new Error('No text to draft from');
 
   const settings = await resolveLlmSettings();
-  if (!settings.model) {
-    throw new Error('No model selected — choose one in Settings');
-  }
+  assertLlmReady(settings);
 
   const [voice, postExamples] = await Promise.all([loadVoiceConfig(), loadPostExamples()]);
   const turns = toMessageTurns(parsePostExamples(postExamples));
@@ -324,9 +405,7 @@ async function rewriteReply(draft, postText, nudgeId) {
   if (!source) throw new Error('No draft to rewrite');
 
   const settings = await resolveLlmSettings();
-  if (!settings.model) {
-    throw new Error('No model selected — choose one in Settings');
-  }
+  assertLlmReady(settings);
 
   const [voice, replyExamples] = await Promise.all([loadVoiceConfig(), loadReplyExamples()]);
   const exampleTurns = parseReplyExamples(replyExamples);
@@ -366,9 +445,7 @@ async function correctReply(draft) {
   }
 
   const settings = await resolveLlmSettings();
-  if (!settings.model) {
-    throw new Error('No model selected — choose one in Settings');
-  }
+  assertLlmReady(settings);
 
   const fitted = fitCorrectContent(source, CORRECT_SYSTEM_PROMPT.length);
   if (fitted !== source) {
@@ -400,9 +477,7 @@ async function generateVoice(samples) {
   if (!text) throw new Error('Paste a few of your posts first');
 
   const settings = await resolveLlmSettings();
-  if (!settings.model) {
-    throw new Error('No model selected — choose one in Settings');
-  }
+  assertLlmReady(settings);
 
   const content = await requestCompletion(
     { ...settings, maxTokens: Math.max(settings.maxTokens, VOICE_GENERATION_LIMITS.maxTokens) },
@@ -416,9 +491,11 @@ async function generateVoice(samples) {
 }
 
 async function fetchLlmModels(settings) {
+  const provider = assertLlmConnection(settings);
+
   let resp;
   try {
-    resp = await fetch(`${settings.baseUrl}/v1/models`, {
+    resp = await fetch(getLlmModelsUrl(settings), {
       method: 'GET',
       headers: llmHeaders(settings),
       signal: AbortSignal.timeout(LLM_MODELS_TIMEOUT_MS),
@@ -427,10 +504,10 @@ async function fetchLlmModels(settings) {
     if (isTimeoutError(err)) {
       throw new Error('Timed out while fetching models');
     }
-    throw new Error(`Could not reach LLM server at ${settings.baseUrl}`);
+    throw new Error(`Could not reach ${provider.label} at ${settings.baseUrl}`);
   }
 
-  if (!resp.ok) throw await llmHttpError(resp);
+  if (!resp.ok) throw await llmHttpError(resp, provider);
 
   let data;
   try {
@@ -458,17 +535,28 @@ async function fetchLlmModels(settings) {
   return models.slice(0, 200);
 }
 
+// The popup renders this state. no-model and no-key are answered without a
+// network request; a rejected key is reported separately from an unreachable
+// host so the user knows which one to fix.
 async function checkLlmStatus() {
   try {
     const settings = await resolveLlmSettings();
-    const resp = await fetch(`${settings.baseUrl}/v1/models`, {
+    const provider = activeLlmProvider(settings);
+
+    if (!settings.model) return { state: 'no-model' };
+    if (!settings.baseUrl) return { state: 'unreachable' };
+    if (provider.requiresKey && !getLlmApiKey(settings)) return { state: 'no-key' };
+
+    const resp = await fetch(getLlmModelsUrl(settings), {
       method: 'GET',
       headers: llmHeaders(settings),
       signal: AbortSignal.timeout(LLM_STATUS_TIMEOUT_MS),
     });
-    return resp.ok;
+    if (resp.ok) return { state: 'connected' };
+    if (resp.status === 401 || resp.status === 403) return { state: 'key-rejected' };
+    return { state: 'unreachable' };
   } catch {
-    return false;
+    return { state: 'unreachable' };
   }
 }
 
@@ -896,20 +984,34 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message?.type === 'xb:llm-status') {
     checkLlmStatus()
-      .then((ok) => sendResponse({ ok }))
-      .catch(() => sendResponse({ ok: false }));
+      .then((result) => sendResponse({ ok: result.state === 'connected', state: result.state }))
+      .catch(() => sendResponse({ ok: false, state: 'unreachable' }));
     return true;
   }
 
   if (message?.type === 'xb:llm-models') {
-    const baseUrl = normalizeLlmBaseUrl(message.baseUrl);
-    if (!baseUrl) {
-      sendResponse({ ok: false, error: 'Invalid server URL' });
+    const provider = resolveLlmProvider(message.provider);
+    if (!provider) {
+      sendResponse({ ok: false, error: 'Unknown LLM provider' });
       return false;
     }
 
+    let baseUrl;
+    if (provider.editableUrl) {
+      const local = provider.id === 'local';
+      baseUrl = normalizeLlmBaseUrl(message.baseUrl, {
+        loopbackOnly: local,
+        defaultScheme: local ? 'http' : 'https',
+      });
+      if (!baseUrl) {
+        sendResponse({ ok: false, error: 'Invalid API URL' });
+        return false;
+      }
+    }
+
     resolveLlmSettings({
-      baseUrl,
+      provider: provider.id,
+      ...(baseUrl ? { baseUrl } : {}),
       apiKey: typeof message.apiKey === 'string' ? message.apiKey : undefined,
     })
       .then((settings) => fetchLlmModels(settings))

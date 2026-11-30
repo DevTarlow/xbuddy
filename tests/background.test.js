@@ -10,13 +10,14 @@ const sharedSource = readFileSync(new URL('../shared.js', import.meta.url), 'utf
 const source = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 
 const LLM_SETTINGS = {
+  provider: 'local',
   baseUrl: 'http://localhost:8080',
   model: 'test-model',
   temperature: 0.7,
   maxTokens: 250,
   timeoutSeconds: 60,
   disableThinking: true,
-  apiKey: '',
+  apiKeys: {},
 };
 
 function defaultStorage(overrides = {}) {
@@ -127,12 +128,34 @@ function createBackground({
     AbortSignal,
     URL,
     fetch: async (url, options) => {
-      requests.push({ url: String(url), body: JSON.parse(options.body) });
-      const content = queue.length ? queue.shift() : 'Clean output.';
+      requests.push({
+        url: String(url),
+        body: options?.body ? JSON.parse(options.body) : null,
+        headers: { ...(options?.headers || {}) },
+      });
+
+      const next = queue.length ? queue.shift() : 'Clean output.';
+      if (next instanceof Error) throw next;
+
+      // A queued object overrides the response: { ok, status, json, text }.
+      if (next && typeof next === 'object' && !Array.isArray(next)) {
+        const payload = next.json !== undefined
+          ? next.json
+          : { choices: [{ message: { content: 'Clean output.' } }] };
+        return {
+          ok: next.ok !== false,
+          status: next.status || 200,
+          json: async () => payload,
+          text: async () => (next.text !== undefined ? next.text : JSON.stringify(payload)),
+        };
+      }
+
+      const content = typeof next === 'string' ? next : 'Clean output.';
       return {
         ok: true,
         status: 200,
         json: async () => ({ choices: [{ message: { content } }] }),
+        text: async () => content,
       };
     },
   });
@@ -167,6 +190,9 @@ function createBackground({
       rewriteReply,
       correctReply,
       generateVoice,
+      resolveLlmSettings,
+      fetchLlmModels,
+      checkLlmStatus,
     };`,
     context
   );
@@ -742,4 +768,137 @@ test('xb:generate-voice reports unreadable JSON and a missing model', async () =
   assert.equal(noModelResponse.ok, false);
   assert.match(noModelResponse.error, /No model selected/);
   assert.equal(noModel.requests.length, 0);
+});
+
+// ===== LLM providers =====
+
+function providerStorage(settings) {
+  return defaultStorage({ xbBuddyLlmSettings: { ...LLM_SETTINGS, ...settings } });
+}
+
+test('a hosted provider request carries the Bearer key and no thinking switch', async () => {
+  const env = createBackground({
+    storage: providerStorage({
+      provider: 'openai',
+      model: 'gpt-4.1-mini',
+      baseUrl: 'https://api.openai.com',
+      apiKeys: { openai: 'sk-test' },
+    }),
+    responses: ['Clean reply.'],
+  });
+
+  assert.equal(await env.bg.generateReply('Source post', 'generic'), 'Clean reply.');
+
+  const request = env.requests[0];
+  assert.equal(request.url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(request.headers.Authorization, 'Bearer sk-test');
+  assert.equal('chat_template_kwargs' in request.body, false);
+  assert.equal(request.body.model, 'gpt-4.1-mini');
+});
+
+test('the local provider keeps the thinking switch and needs no key', async () => {
+  const env = createBackground({ storage: defaultStorage(), responses: ['Clean reply.'] });
+
+  await env.bg.generateReply('Source post', 'generic');
+
+  const request = env.requests[0];
+  assert.equal(request.url, 'http://localhost:8080/v1/chat/completions');
+  assert.equal('Authorization' in request.headers, false);
+  assert.deepEqual(request.body.chat_template_kwargs, { enable_thinking: false });
+});
+
+test('the Anthropic adapter sends system and x-api-key and reads content blocks', async () => {
+  const env = createBackground({
+    storage: providerStorage({
+      provider: 'anthropic',
+      model: 'claude-haiku-4-5',
+      baseUrl: 'https://api.anthropic.com',
+      temperature: 1.7,
+      apiKeys: { anthropic: 'sk-ant-test' },
+    }),
+    responses: [{ json: { content: [{ type: 'text', text: 'Clean reply.' }] } }],
+  });
+
+  assert.equal(await env.bg.generateReply('Source post', 'generic'), 'Clean reply.');
+
+  const request = env.requests[0];
+  assert.equal(request.url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(request.headers['x-api-key'], 'sk-ant-test');
+  assert.equal(request.headers['anthropic-version'], '2023-06-01');
+  assert.equal('Authorization' in request.headers, false);
+  assert.equal(request.body.temperature, 1);
+  assert.ok(request.body.system.includes(env.shared.DEFAULT_VOICE_PERSONA));
+  assert.equal(request.body.messages.some((message) => message.role === 'system'), false);
+  assert.ok(request.body.max_tokens >= 1);
+});
+
+test('a hosted provider without a key fails before any request', async () => {
+  const env = createBackground({
+    storage: providerStorage({ provider: 'openai', baseUrl: 'https://api.openai.com' }),
+  });
+
+  await assert.rejects(
+    () => env.bg.generateReply('Source post', 'generic'),
+    /No API key saved for OpenAI/
+  );
+  assert.equal(env.requests.length, 0);
+
+  const noModel = createBackground({
+    storage: providerStorage({ model: '', apiKeys: { openai: 'sk-test' } }),
+  });
+  await assert.rejects(() => noModel.bg.generateReply('Source post', 'generic'), /No model selected/);
+  assert.equal(noModel.requests.length, 0);
+});
+
+test('fetchLlmModels uses the provider models path and auth header', async () => {
+  const env = createBackground({
+    storage: providerStorage({
+      provider: 'groq',
+      model: '',
+      baseUrl: 'https://api.groq.com/openai',
+      apiKeys: { groq: 'gsk-test' },
+    }),
+    responses: [{ json: { data: [{ id: 'b-model' }, { id: 'a-model' }, { id: 'a-model' }] } }],
+  });
+
+  const settings = await env.bg.resolveLlmSettings();
+  const models = await env.bg.fetchLlmModels(settings);
+
+  assert.deepEqual([...models], ['a-model', 'b-model']);
+  assert.equal(env.requests[0].url, 'https://api.groq.com/openai/v1/models');
+  assert.equal(env.requests[0].headers.Authorization, 'Bearer gsk-test');
+});
+
+test('checkLlmStatus reports no-model, no-key, connected, key-rejected, and unreachable', async () => {
+  const noModel = createBackground({
+    storage: providerStorage({ model: '' }),
+  });
+  assert.equal((await noModel.bg.checkLlmStatus()).state, 'no-model');
+  assert.equal(noModel.requests.length, 0);
+
+  const noKey = createBackground({
+    storage: providerStorage({ provider: 'openai', baseUrl: 'https://api.openai.com' }),
+  });
+  assert.equal((await noKey.bg.checkLlmStatus()).state, 'no-key');
+  assert.equal(noKey.requests.length, 0);
+
+  const connected = createBackground({ storage: defaultStorage() });
+  assert.equal((await connected.bg.checkLlmStatus()).state, 'connected');
+  assert.equal(connected.requests[0].url, 'http://localhost:8080/v1/models');
+
+  const rejected = createBackground({
+    storage: providerStorage({
+      provider: 'openai',
+      baseUrl: 'https://api.openai.com',
+      apiKeys: { openai: 'bad' },
+    }),
+    responses: [{ ok: false, status: 401, text: 'unauthorized' }],
+  });
+  assert.equal((await rejected.bg.checkLlmStatus()).state, 'key-rejected');
+
+  const unreachable = createBackground({
+    storage: defaultStorage(),
+    responses: [new Error('network down')],
+  });
+  assert.equal((await unreachable.bg.checkLlmStatus()).state, 'unreachable');
 });
