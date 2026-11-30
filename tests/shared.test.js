@@ -73,6 +73,13 @@ const EXPORTS = [
   'REWRITE_LIMITS',
   'PROMPT_BUDGET',
   'fitRewriteContent',
+  'CORRECT_SYSTEM_PROMPT',
+  'CORRECT_USER_INSTRUCTION',
+  'CORRECT_OUTPUT_INSTRUCTION',
+  'composeCorrectUserPrompt',
+  'fitCorrectContent',
+  'cleanCorrectedText',
+  'validateCorrection',
   'cleanReply',
   'cleanPost',
   'normalizeDashes',
@@ -602,6 +609,73 @@ test('fitRewriteContent trims a draft that alone exceeds the budget', () => {
   assert.ok(!fitted.draft.endsWith(' '));
   assert.equal(fitted.post, '');
   assert.ok(S.composeRewriteUserPrompt(fitted.draft, fitted.post).length + (S.PROMPT_BUDGET.maxCharacters - 700) <= S.PROMPT_BUDGET.maxCharacters);
+});
+
+test('the correction prompt is fixed and leaves the voice out', () => {
+  assert.match(S.CORRECT_SYSTEM_PROMPT, /spelling/i);
+  assert.match(S.CORRECT_SYSTEM_PROMPT, /unchanged/i);
+  assert.ok(!S.CORRECT_SYSTEM_PROMPT.includes(S.DEFAULT_VOICE_PERSONA));
+  assert.ok(!S.CORRECT_SYSTEM_PROMPT.includes('Emoji preferences'));
+
+  const user = S.composeCorrectUserPrompt('i am goin home');
+  assert.ok(user.startsWith(S.CORRECT_USER_INSTRUCTION));
+  assert.ok(user.includes('My draft:\n\ni am goin home'));
+  assert.ok(user.endsWith(S.CORRECT_OUTPUT_INSTRUCTION));
+  assert.ok(!user.includes('The post I am replying to:'));
+});
+
+test('fitCorrectContent keeps the whole draft inside the prompt budget', () => {
+  const draft = 'x'.repeat(S.REWRITE_LIMITS.maxDraftLength);
+  assert.equal(S.fitCorrectContent(draft, S.CORRECT_SYSTEM_PROMPT.length), draft);
+
+  const fitted = S.fitCorrectContent('word '.repeat(5000), S.PROMPT_BUDGET.maxCharacters - 700);
+  assert.ok(fitted.length > 0);
+  assert.ok(fitted.length < 1000);
+  assert.ok(!fitted.endsWith(' '));
+  assert.ok(
+    S.composeCorrectUserPrompt(fitted).length + (S.PROMPT_BUDGET.maxCharacters - 700)
+      <= S.PROMPT_BUDGET.maxCharacters
+  );
+});
+
+test('cleanCorrectedText removes wrappers but keeps the writer text', () => {
+  assert.equal(
+    S.cleanCorrectedText('Corrected: I don\u2019t know.', 'I dont know.'),
+    'I don\u2019t know.'
+  );
+  assert.equal(
+    S.cleanCorrectedText('```\nI love #buildinpublic.\n```', 'I love #buildinpublic.'),
+    'I love #buildinpublic.'
+  );
+  assert.equal(S.cleanCorrectedText('"I disagree"', 'I disagree'), 'I disagree');
+  assert.equal(S.cleanCorrectedText('"I disagree"', '"I disagree"'), '"I disagree"');
+
+  // Hashtags, dashes, Markdown, links, and emoji are the writer's, not cleanup
+  // targets.
+  const draft = '- first\n- second\n\nUse **--flag** and \u2014 an em dash \ud83d\ude02';
+  assert.equal(S.cleanCorrectedText(draft, draft), draft);
+});
+
+test('validateCorrection rejects rewrites, truncation, and emptiness', () => {
+  const draft = 'I went to the store yesterday and bought some bread.';
+  assert.deepEqual(
+    { changed: S.validateCorrection(draft, draft).changed, safe: S.validateCorrection(draft, draft).safe },
+    { changed: false, safe: true }
+  );
+
+  const fixed = S.validateCorrection(
+    'I go to store yesterday',
+    'I went to the store yesterday.'
+  );
+  assert.equal(fixed.changed, true);
+  assert.equal(fixed.safe, true);
+
+  assert.equal(S.validateCorrection(draft, 'I bought bread.').safe, false);
+  assert.equal(S.validateCorrection(draft, '').safe, false);
+  assert.equal(
+    S.validateCorrection(draft, `${draft} ${'extra '.repeat(30)}`).safe,
+    false
+  );
 });
 
 test('cleanPost strips labels, quote wrappers, fences, and Markdown noise', () => {

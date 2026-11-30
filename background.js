@@ -352,6 +352,49 @@ async function rewriteReply(draft, postText, nudgeId) {
   });
 }
 
+// Correct the reply the user already typed. This is the Magic Reply menu's
+// Correct my draft action: a fixed correction prompt, no voice, no examples,
+// no tone, no Reply Length, and no post context. The draft must survive intact,
+// so a truncated or heavily rewritten answer is rejected instead of inserted.
+async function correctReply(draft) {
+  const source = String(draft || '').trim();
+  if (!source) throw new Error('No draft to correct');
+  if (source.length > REWRITE_LIMITS.maxDraftLength) {
+    throw new Error(
+      `Draft is too long to correct (max ${REWRITE_LIMITS.maxDraftLength.toLocaleString('en-US')} characters)`
+    );
+  }
+
+  const settings = await resolveLlmSettings();
+  if (!settings.model) {
+    throw new Error('No model selected — choose one in Settings');
+  }
+
+  const fitted = fitCorrectContent(source, CORRECT_SYSTEM_PROMPT.length);
+  if (fitted !== source) {
+    throw new Error('Draft is too long to correct. Shorten it and try again.');
+  }
+
+  // Correction reproduces the whole draft, so the default output cap would cut
+  // a long one off. Raise it for this call only, and keep the user's setting as
+  // the floor.
+  const maxTokens = Math.min(
+    LLM_LIMITS.maxTokensMax,
+    Math.max(settings.maxTokens, Math.ceil(source.length / 3) + 64)
+  );
+
+  const raw = await requestCompletion(
+    { ...settings, maxTokens },
+    CORRECT_SYSTEM_PROMPT,
+    composeCorrectUserPrompt(fitted)
+  );
+  const corrected = cleanCorrectedText(raw, source);
+  const check = validateCorrection(source, corrected);
+  if (!check.safe) throw new Error(check.reason);
+
+  return { text: corrected, changed: check.changed };
+}
+
 async function generateVoice(samples) {
   const text = String(samples || '').trim().slice(0, VOICE_GENERATION_LIMITS.maxSamplesLength);
   if (!text) throw new Error('Paste a few of your posts first');
@@ -827,6 +870,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     rewriteReply(message.draft, message.postText, message.nudge)
       .then((reply) => sendResponse({ ok: true, reply }))
       .catch((err) => sendResponse({ ok: false, error: err?.message || 'LLM request failed' }));
+    return true; // async response
+  }
+
+  if (message?.type === 'xb:correct-reply') {
+    correctReply(message.draft)
+      .then((result) => sendResponse({ ok: true, reply: result.text, changed: result.changed }))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || 'Correction failed' }));
     return true; // async response
   }
 

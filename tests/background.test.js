@@ -150,6 +150,9 @@ function createBackground({
     REWRITE_OUTPUT_INSTRUCTION,
     REWRITE_LIMITS,
     PROMPT_BUDGET,
+    CORRECT_SYSTEM_PROMPT,
+    CORRECT_USER_INSTRUCTION,
+    CORRECT_OUTPUT_INSTRUCTION,
     NUDGE_INSTRUCTIONS,
     EXAMPLE_CHAR_BUDGET,
     MAX_EXAMPLE_TURNS,
@@ -162,6 +165,7 @@ function createBackground({
       generateReply,
       generatePost,
       rewriteReply,
+      correctReply,
       generateVoice,
     };`,
     context
@@ -495,6 +499,120 @@ test('xb:rewrite-reply returns the cleaned reply through the message handler', a
 
   assert.equal(response.ok, true);
   assert.equal(response.reply, 'A clean rewrite.');
+});
+
+test('correctReply uses only the fixed correction prompt', async () => {
+  const env = createBackground({
+    storage: defaultStorage({
+      xbBuddyVoiceSkill: 'A custom persona that must not appear.',
+      xbBuddyReplyExamples: 'Post: A post.\nReply: A reply.',
+      xbBuddyFavoriteEmojis: ['😂'],
+    }),
+    responses: ['I love #buildinpublic \u2014 it is fun.'],
+  });
+
+  const result = await env.bg.correctReply('i love #buildinpublic - it is fun');
+
+  assert.equal(result.changed, true);
+  assert.equal(result.text, 'I love #buildinpublic \u2014 it is fun.');
+
+  const body = env.requests[0].body;
+  assert.equal(body.messages.length, 2);
+  assert.equal(body.messages[0].content, env.shared.CORRECT_SYSTEM_PROMPT);
+  assert.ok(!body.messages[0].content.includes('custom persona'));
+  assert.ok(!body.messages[0].content.includes('😂'));
+  assert.ok(!body.messages[0].content.includes(env.shared.EXAMPLES_CAVEAT));
+  assert.ok(body.messages[1].content.startsWith(env.shared.CORRECT_USER_INSTRUCTION));
+  assert.ok(body.messages[1].content.includes('i love #buildinpublic'));
+  assert.ok(!body.messages[1].content.includes('The post I am replying to:'));
+});
+
+test('correctReply does not retry or strip the writer\u2019s banned words', async () => {
+  const env = createBackground({
+    storage: defaultStorage({ xbBuddyReplyExamples: '' }),
+    responses: ['A robust tool.'],
+  });
+
+  const result = await env.bg.correctReply('A robust tool');
+
+  assert.equal(result.text, 'A robust tool.');
+  assert.equal(env.requests.length, 1);
+});
+
+test('correctReply reports an already-correct draft without changing it', async () => {
+  const env = createBackground({
+    storage: defaultStorage({ xbBuddyReplyExamples: '' }),
+    responses: ['This is fine.'],
+  });
+
+  const result = await env.bg.correctReply('This is fine.');
+
+  assert.equal(result.text, 'This is fine.');
+  assert.equal(result.changed, false);
+});
+
+test('correctReply rejects empty, over-long, and model-less drafts early', async () => {
+  const env = createBackground({ storage: defaultStorage({ xbBuddyReplyExamples: '' }) });
+
+  await assert.rejects(() => env.bg.correctReply(''), /No draft to correct/);
+  await assert.rejects(
+    () => env.bg.correctReply('x'.repeat(env.shared.REWRITE_LIMITS.maxDraftLength + 1)),
+    /too long to correct/
+  );
+  assert.equal(env.requests.length, 0);
+
+  const noModel = createBackground({
+    storage: defaultStorage({ xbBuddyLlmSettings: { ...LLM_SETTINGS, model: '' } }),
+  });
+  await assert.rejects(() => noModel.bg.correctReply('A draft.'), /No model selected/);
+  assert.equal(noModel.requests.length, 0);
+});
+
+test('correctReply raises the output cap for a long draft', async () => {
+  const draft = 'a'.repeat(1200);
+  const env = createBackground({
+    storage: defaultStorage({ xbBuddyReplyExamples: '' }),
+    responses: [draft],
+  });
+
+  const result = await env.bg.correctReply(draft);
+
+  assert.equal(result.changed, false);
+  assert.equal(env.requests[0].body.max_tokens, Math.ceil(1200 / 3) + 64);
+});
+
+test('correctReply refuses a correction that rewrites the draft', async () => {
+  const env = createBackground({
+    storage: defaultStorage({ xbBuddyReplyExamples: '' }),
+    responses: ['Short.'],
+  });
+
+  await assert.rejects(
+    () => env.bg.correctReply(
+      'This is a reasonably long original sentence with several words.'
+    ),
+    /changed the draft too much/
+  );
+});
+
+test('xb:correct-reply returns the cleaned reply and changed flag', async () => {
+  const env = createBackground({
+    storage: defaultStorage({ xbBuddyReplyExamples: '' }),
+    responses: ['I am going home.'],
+  });
+
+  const response = await sendMessage(env, {
+    type: 'xb:correct-reply',
+    draft: 'i am goin home',
+  });
+
+  assert.equal(response.ok, true);
+  assert.equal(response.reply, 'I am going home.');
+  assert.equal(response.changed, true);
+
+  const empty = await sendMessage(env, { type: 'xb:correct-reply', draft: '' });
+  assert.equal(empty.ok, false);
+  assert.match(empty.error, /No draft to correct/);
 });
 
 test('oversized custom examples are trimmed to the few-shot budget', async () => {

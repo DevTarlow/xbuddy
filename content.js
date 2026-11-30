@@ -1243,6 +1243,29 @@ function closeToneMenu() {
   activeWrapper = null;
 }
 
+// The Magic Reply menu starts with these draft actions, then a divider, then
+// the tones. They are actions, not tones: no prompt key, hidden id, or export
+// field. The menu and the handler read the same list so their labels cannot
+// drift apart.
+const DRAFT_ACTIONS = [
+  {
+    id: 'rewrite',
+    label: 'Rewrite my draft',
+    title: 'Rewrite the reply you already typed in your voice',
+    progress: 'Rewriting…',
+    done: 'Rewritten ✓',
+    nudges: true,
+  },
+  {
+    id: 'correct',
+    label: 'Correct my draft',
+    title: 'Fix spelling and grammar only, without changing your wording',
+    progress: 'Correcting…',
+    done: 'Corrected ✓',
+    nudges: false,
+  },
+];
+
 function createToneMenu(dialog, trigger) {
   const rect = trigger.getBoundingClientRect();
 
@@ -1254,18 +1277,20 @@ function createToneMenu(dialog, trigger) {
   menu.style.top = `${rect.bottom + 4}px`;
   menu.style.zIndex = '2147483647';
 
-  const rewriteItem = document.createElement('button');
-  rewriteItem.type = 'button';
-  rewriteItem.className = 'magic-reply-dropdown-item';
-  rewriteItem.textContent = 'Rewrite my draft';
-  rewriteItem.title = 'Rewrite the reply you already typed in your voice';
-  rewriteItem.setAttribute('role', 'menuitem');
-  rewriteItem.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeToneMenu();
-    handleRewriteReplyClick(trigger, dialog);
-  });
-  menu.appendChild(rewriteItem);
+  for (const action of DRAFT_ACTIONS) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'magic-reply-dropdown-item';
+    item.textContent = action.label;
+    item.title = action.title;
+    item.setAttribute('role', 'menuitem');
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeToneMenu();
+      handleDraftActionClick(trigger, dialog, action.id);
+    });
+    menu.appendChild(item);
+  }
 
   const divider = document.createElement('div');
   divider.className = 'magic-reply-dropdown-divider';
@@ -1443,12 +1468,13 @@ async function handleMagicReplyClick(btn, dialog, toneId) {
 }
 
 // ===================================================================
-//  REWRITE DRAFT HANDLER
-//  The Magic Reply menu action: polish the reply the user already typed
-//  instead of writing a new reply from the post.
+//  DRAFT ACTION HANDLER
+//  The two Magic Reply menu actions polish or correct the reply the user
+//  already typed instead of writing a new reply from the post.
 // ===================================================================
 
-async function handleRewriteReplyClick(btn, dialog) {
+async function handleDraftActionClick(btn, dialog, actionId) {
+  const action = DRAFT_ACTIONS.find((item) => item.id === actionId) || DRAFT_ACTIONS[0];
   if (!enabled) return;
   removeNudgeBar();
   if (btn._resetTimer) {
@@ -1468,39 +1494,65 @@ async function handleRewriteReplyClick(btn, dialog) {
     return;
   }
 
-  // Post context is optional here: the draft is the source, and the user may
-  // be polishing a reply on a surface where the post text is not exposed.
-  const postText = findReplyContextText(dialog);
+  // Nothing to spell or punctuate in an emoji-only or numeric draft; skip the
+  // request instead of asking the model to change it.
+  if (action.id === 'correct' && !/[\p{L}\p{N}]/u.test(draft)) {
+    btn.classList.remove('failed');
+    btn.textContent = '✨ No fixes needed';
+    scheduleReset(btn, originalText, 2000);
+    return;
+  }
 
-  btn.textContent = '✨ Rewriting…';
+  // Post context is optional for a rewrite and deliberately absent from a
+  // correction, where the draft is the whole task.
+  const postText = action.id === 'rewrite' ? findReplyContextText(dialog) : '';
+
+  btn.textContent = `✨ ${action.progress}`;
   btn.disabled = true;
   btn.classList.remove('failed');
 
   try {
-    const reply = await generateReplyRewrite(draft, postText);
+    let resultText;
+    let changed = true;
+
+    if (action.id === 'correct') {
+      const result = await correctDraft(draft);
+      resultText = result.reply;
+      changed = result.changed;
+    } else {
+      resultText = await generateReplyRewrite(draft, postText);
+    }
 
     // The master toggle may have paused the extension while the LLM was working.
     if (!enabled) return;
+
+    if (!changed) {
+      btn.textContent = '✨ No fixes needed';
+      scheduleReset(btn, originalText, 2000);
+      return;
+    }
 
     // React may have replaced the composer while the request was in flight.
     const current = dialog.querySelector('div[contenteditable="true"]') || textarea;
     if (!current.isConnected) throw new Error('Composer closed — try again');
 
-    const filled = await insertTextIntoComposer(current, reply);
+    const filled = await insertTextIntoComposer(current, resultText);
     if (!filled) throw new Error('Could not fill the reply box');
 
-    // Store the original draft so every nudge rewrites that, not the output.
-    showNudgeBar(dialog, {
-      mode: 'reply',
-      toneId: null,
-      sourceText: postText,
-      rewriteDraft: draft,
-    });
+    if (action.nudges) {
+      // Store the original draft so every nudge rewrites that, not the output.
+      showNudgeBar(dialog, {
+        mode: 'reply',
+        toneId: null,
+        sourceText: postText,
+        rewriteDraft: draft,
+      });
+    }
 
-    btn.textContent = '✨ Rewritten ✓';
+    btn.textContent = `✨ ${action.done}`;
     scheduleReset(btn, originalText, 2000);
   } catch (err) {
-    console.warn('[X Buddy] Rewrite error:', err);
+    console.warn(`[X Buddy] ${action.label} error:`, err);
     btn.textContent = `✨ Failed — ${err.message || 'Error'}`;
     btn.classList.add('failed');
     scheduleReset(btn, originalText, 3000);
@@ -1914,6 +1966,24 @@ async function generateReplyRewrite(draft, postText, nudgeId) {
   const reply = String(response.reply || '').trim();
   if (!reply) throw new Error('Empty response from LLM');
   return reply;
+}
+
+async function correctDraft(draft) {
+  // Same proxying reason as generateReply: localhost is reachable from the
+  // service worker, not from the page's content script. The background returns
+  // `changed: false` when the draft was already correct.
+  let response;
+  try {
+    response = await chrome.runtime.sendMessage({ type: 'xb:correct-reply', draft });
+  } catch {
+    throw new Error('Background unavailable — reload the extension');
+  }
+  if (!response || !response.ok) {
+    throw new Error(response?.error || 'Correction failed');
+  }
+  const reply = String(response.reply || '').trim();
+  if (!reply) throw new Error('Empty response from LLM');
+  return { reply, changed: response.changed !== false };
 }
 
 function waitForContentEditable(parent, timeoutMs) {
