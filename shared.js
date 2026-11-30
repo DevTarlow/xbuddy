@@ -1162,7 +1162,7 @@ const TONES = [
   {
     id: 'encourage',
     label: 'Encourage',
-    direction: 'Send a short, sincere note of encouragement to someone sharing progress, a launch, or a tough moment. Reference one specific thing they mentioned so it feels genuine, then add a grounded push forward. 1 to 2 sentences max.',
+    direction: 'Send a short, sincere note of encouragement to someone sharing progress, a launch, or a tough moment. Reference one specific thing they mentioned so it feels genuine, then add a grounded push forward. 1 to 2 sentences max. This tone intentionally overrides the no-motivational-closer rule in the voice rules.',
   },
   {
     id: 'curious',
@@ -1187,6 +1187,10 @@ const LEGACY_TONE_DIRECTIONS_V190 = Object.freeze({
   funny: 'Write one friendly, deadpan joke about the post\'s actual subject. Use an absurd exaggeration or a flat understatement, the way you\'d joke with a friend. The joke is with the poster, not at them, so they could laugh with you. One sentence is enough, and skip puns and explaining it.',
   informative: 'Add one useful detail the post leaves out: how something works, a small number, a name, or an example. Build on the post in its own spirit rather than correcting it. Lead with the detail or a plain opinion about the subject, not a compliment or a reaction. If you don\'t know something real, ask one short, specific question about how they did it. Use only what you actually know.',
 });
+
+// The first Encourage instruction, kept so a saved copy picks up the explicit
+// no-motivational-closer override.
+const LEGACY_ENCOURAGE_DIRECTION = 'Send a short, sincere note of encouragement to someone sharing progress, a launch, or a tough moment. Reference one specific thing they mentioned so it feels genuine, then add a grounded push forward. 1 to 2 sentences max.';
 
 // The built-ins from earlier releases. A saved prompt that matches one of
 // these exactly was never really customized, so it should pick up the
@@ -1283,6 +1287,9 @@ const LEGACY_TONE_PROMPTS = Object.freeze({
       'Avoid emojis, hashtags, and corporate jargon.',
       'Keep it under 3 sentences. Output only the reply text.',
     ].join(' '),
+  ],
+  encourage: [
+    LEGACY_ENCOURAGE_DIRECTION,
   ],
 });
 
@@ -1420,6 +1427,31 @@ function normalizeCustomTones(raw) {
   return out;
 }
 
+function normalizeToneLabel(label) {
+  return String(label || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function findBuiltInToneByLabel(label) {
+  const key = normalizeToneLabel(label);
+  if (!key) return null;
+  return TONES.find((tone) => normalizeToneLabel(tone.label) === key) || null;
+}
+
+// A custom tone whose label matches a built-in is folded into that built-in
+// rather than shown twice. The caller can migrate its instruction into the
+// built-in prompt before dropping it.
+function splitDuplicateToneLabels(customTones) {
+  const normalized = normalizeCustomTones(customTones);
+  const kept = [];
+  const duplicates = [];
+  for (const tone of normalized) {
+    const builtIn = findBuiltInToneByLabel(tone.label);
+    if (builtIn) duplicates.push({ tone, builtIn });
+    else kept.push(tone);
+  }
+  return { customTones: kept, duplicates };
+}
+
 function normalizeHiddenToneIds(raw) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
@@ -1436,7 +1468,10 @@ function normalizeHiddenToneIds(raw) {
 }
 
 function resolveToneList(customTones) {
-  return [...TONES, ...normalizeCustomTones(customTones)];
+  return [
+    ...TONES,
+    ...normalizeCustomTones(customTones).filter((tone) => !findBuiltInToneByLabel(tone.label)),
+  ];
 }
 
 // Never let an import or a hand-edited value hide every tone: the Magic Reply
@@ -1470,6 +1505,41 @@ function resolveToneFallbackId(customTones, hiddenIds) {
   const visible = resolveVisibleTones(customTones, hiddenIds);
   const fallback = visible.find((tone) => tone.id === DEFAULT_TONE_ID) || visible[0];
   return fallback ? fallback.id : DEFAULT_TONE_ID;
+}
+
+// Fold a custom tone with a built-in label into that built-in. The custom
+// instruction becomes the built-in instruction only when the built-in has no
+// explicit prompt of its own. The merged built-in stays visible if either copy
+// was visible, so removing the duplicate does not silently hide the tone.
+function mergeDuplicateToneLabels(customTones, tonePrompts = {}, hiddenToneIds = []) {
+  const { customTones: kept, duplicates } = splitDuplicateToneLabels(customTones);
+  const sourcePrompts = tonePrompts && typeof tonePrompts === 'object' ? tonePrompts : {};
+  const hidden = new Set(normalizeHiddenToneIds(hiddenToneIds));
+  const mergedPrompts = {};
+
+  for (const { tone, builtIn } of duplicates) {
+    const customHidden = hidden.has(tone.id);
+    const builtInHidden = hidden.has(builtIn.id);
+    hidden.delete(tone.id);
+    if (!customHidden && builtInHidden) hidden.delete(builtIn.id);
+
+    const builtInPrompt = sourcePrompts[builtIn.id];
+    if (typeof builtInPrompt === 'string' && builtInPrompt.trim()) continue;
+
+    const customPrompt = sourcePrompts[tone.id];
+    const raw = typeof customPrompt === 'string' && customPrompt.trim()
+      ? customPrompt
+      : tone.direction;
+    mergedPrompts[builtIn.id] = resolveToneInstruction(builtIn, raw);
+  }
+
+  return {
+    customTones: kept,
+    hiddenToneIds: sanitizeHiddenToneIds([...hidden], kept),
+    mergedPrompts,
+    duplicates,
+    changed: duplicates.length > 0,
+  };
 }
 
 // Version 5 configs predate custom tones. Importing one must not drop the

@@ -42,6 +42,7 @@ const EXPORTS = [
   'LEGACY_VOICE_CORES',
   'LEGACY_TONE_PROMPTS',
   'LEGACY_TONE_DIRECTIONS_V190',
+  'LEGACY_ENCOURAGE_DIRECTION',
   'VOICE_BANNED_WORDS',
   'VOICE_BANNED_PHRASES',
   'VOICE_BANNED_TERMS',
@@ -109,6 +110,8 @@ const EXPORTS = [
   'normalizeToneId',
   'createCustomToneId',
   'normalizeCustomTones',
+  'splitDuplicateToneLabels',
+  'mergeDuplicateToneLabels',
   'normalizeHiddenToneIds',
   'resolveToneList',
   'sanitizeHiddenToneIds',
@@ -884,6 +887,75 @@ test('normalizeCustomTones validates, dedupes, and caps entries', () => {
   assert.equal(S.createCustomToneId('Skeptical Take', ['custom-skeptical-take']), 'custom-skeptical-take-2');
 });
 
+test('custom tones with a built-in label do not create duplicate buttons', () => {
+  const custom = [
+    { id: 'custom-share-tip', label: '  SHARE   TIP ', direction: 'Use my tip.' },
+    { id: 'custom-mine', label: 'Mine', direction: 'Do mine.' },
+  ];
+  const list = S.resolveToneList(custom);
+  assert.deepEqual(
+    [...list.map((item) => item.id)],
+    ['generic', 'agree', 'connect', 'disagree', 'funny', 'informative', 'share-tip', 'encourage', 'curious', 'custom-mine']
+  );
+  assert.equal(
+    list.filter((item) => item.label.toLowerCase() === 'share tip').length,
+    1
+  );
+
+  const split = S.splitDuplicateToneLabels(custom);
+  assert.deepEqual([...split.customTones.map((item) => item.id)], ['custom-mine']);
+  assert.equal(split.duplicates.length, 1);
+  assert.equal(split.duplicates[0].builtIn.id, 'share-tip');
+});
+
+test('duplicate custom tone labels merge into the built-in and keep the instruction', () => {
+  const custom = [{ id: 'custom-share-tip', label: 'Share Tip', direction: 'My custom tip.' }];
+
+  // A visible custom duplicate unhides a hidden built-in.
+  const visible = S.mergeDuplicateToneLabels(custom, {}, ['share-tip']);
+  assert.deepEqual([...visible.customTones], []);
+  assert.deepEqual([...visible.hiddenToneIds], []);
+  assert.equal(visible.mergedPrompts['share-tip'], 'My custom tip.');
+  assert.equal(visible.changed, true);
+
+  // A hidden custom duplicate leaves an already visible built-in visible.
+  const hiddenCustom = S.mergeDuplicateToneLabels(custom, {}, ['custom-share-tip']);
+  assert.deepEqual([...hiddenCustom.hiddenToneIds], []);
+
+  // Two hidden copies keep the merged built-in hidden.
+  const bothHidden = S.mergeDuplicateToneLabels(
+    custom,
+    {},
+    ['custom-share-tip', 'share-tip']
+  );
+  assert.deepEqual([...bothHidden.hiddenToneIds], ['share-tip']);
+
+  // An explicit built-in prompt wins over the duplicate's direction.
+  const builtInPrompt = S.mergeDuplicateToneLabels(
+    custom,
+    { 'share-tip': 'Built-in custom instruction.' },
+    []
+  );
+  assert.equal(Object.keys(builtInPrompt.mergedPrompts).length, 0);
+
+  // A prompt stored for the custom tone wins over its direction field.
+  const customPrompt = S.mergeDuplicateToneLabels(
+    custom,
+    { 'custom-share-tip': 'Prompt-backed tip.' },
+    []
+  );
+  assert.equal(customPrompt.mergedPrompts['share-tip'], 'Prompt-backed tip.');
+
+  // No duplicates means no migration and no prompt changes.
+  const noDuplicates = S.mergeDuplicateToneLabels(
+    [{ id: 'custom-mine', label: 'Mine', direction: 'Do mine.' }],
+    {},
+    []
+  );
+  assert.equal(noDuplicates.changed, false);
+  assert.equal(Object.keys(noDuplicates.mergedPrompts).length, 0);
+});
+
 test('hidden tone ids are sanitized and at least one tone stays visible', () => {
   const allIds = [...S.TONES.map((item) => item.id)];
   assert.equal(S.sanitizeHiddenToneIds(['nope'], []).length, 0);
@@ -1071,6 +1143,16 @@ test('the nine built-in tones keep stable ids, labels, and generic copy', () => 
     assert.ok(dashFree(item.direction), `${item.id} direction has a dash`);
     assert.ok(!/#[\p{L}\p{N}_]/u.test(item.direction), `${item.id} direction has a hashtag`);
   }
+});
+
+test('the Encourage tone explicitly overrides the no-motivational-closer rule', () => {
+  const encourage = tone('encourage');
+  assert.match(encourage.direction, /overrides the no-motivational-closer rule/);
+  assert.notEqual(S.LEGACY_ENCOURAGE_DIRECTION, encourage.direction);
+  assert.equal(
+    S.resolveToneInstruction(encourage, S.LEGACY_ENCOURAGE_DIRECTION),
+    encourage.direction
+  );
 });
 
 test('previous direction-only tone defaults upgrade without touching custom prompts', () => {

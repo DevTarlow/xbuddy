@@ -324,8 +324,57 @@ function updateToneEditor() {
   setToneFeedback('');
 }
 
+// A custom tone can carry the same label as a tone that shipped later. Fold it
+// into the built-in once, preserving its instruction when the built-in has no
+// explicit prompt, then remove the duplicate from storage.
+async function migrateDuplicateCustomToneLabels() {
+  try {
+    const stored = await chrome.storage.local.get([CUSTOM_TONES_KEY, HIDDEN_TONES_KEY]);
+    const customTones = normalizeCustomTones(stored[CUSTOM_TONES_KEY]);
+    if (customTones.length === 0) return;
+
+    const { duplicates } = splitDuplicateToneLabels(customTones);
+    if (duplicates.length === 0) return;
+
+    const keys = duplicates.flatMap(({ tone, builtIn }) => [
+      TONE_PROMPT_PREFIX + tone.id,
+      TONE_PROMPT_PREFIX + builtIn.id,
+    ]);
+    const storedPrompts = keys.length ? await chrome.storage.local.get(keys) : {};
+    const tonePrompts = {};
+    for (const key of keys) {
+      const id = key.slice(TONE_PROMPT_PREFIX.length);
+      if (typeof storedPrompts[key] === 'string') tonePrompts[id] = storedPrompts[key];
+    }
+
+    const merged = mergeDuplicateToneLabels(
+      customTones,
+      tonePrompts,
+      stored[HIDDEN_TONES_KEY]
+    );
+    if (!merged.changed) return;
+
+    const updates = {
+      [CUSTOM_TONES_KEY]: merged.customTones,
+      [HIDDEN_TONES_KEY]: merged.hiddenToneIds,
+    };
+    for (const [id, prompt] of Object.entries(merged.mergedPrompts)) {
+      updates[TONE_PROMPT_PREFIX + id] = prompt;
+    }
+    await chrome.storage.local.set(updates);
+
+    const removeKeys = duplicates.map(({ tone }) => TONE_PROMPT_PREFIX + tone.id);
+    if (removeKeys.length) {
+      await chrome.storage.local.remove(removeKeys);
+    }
+  } catch (e) {
+    console.error('[X Buddy] Failed to merge duplicate tone labels:', e);
+  }
+}
+
 async function loadToneSettings() {
   try {
+    await migrateDuplicateCustomToneLabels();
     const stored = await chrome.storage.local.get([CUSTOM_TONES_KEY, HIDDEN_TONES_KEY]);
     customTones = normalizeCustomTones(stored[CUSTOM_TONES_KEY]);
     hiddenToneIds = sanitizeHiddenToneIds(stored[HIDDEN_TONES_KEY], customTones);
@@ -1831,9 +1880,19 @@ async function importFullConfig(data) {
   // A version 6 file carries custom tones and hidden ids. A version 5 file has
   // neither, so keep the tones already on this browser instead of dropping them.
   const importedTones = resolveImportedToneState(data, customTones, hiddenToneIds);
-  if (importedTones.changed) {
-    toSet[CUSTOM_TONES_KEY] = importedTones.customTones;
-    toSet[HIDDEN_TONES_KEY] = importedTones.hiddenToneIds;
+  const importedTonePrompts = data.tonePrompts && typeof data.tonePrompts === 'object'
+    ? data.tonePrompts
+    : {};
+  // Fold a custom tone whose label matches a built-in into that built-in before
+  // writing, so the picker never shows two buttons with the same name.
+  const mergedTones = mergeDuplicateToneLabels(
+    importedTones.customTones,
+    importedTonePrompts,
+    importedTones.hiddenToneIds
+  );
+  if (importedTones.changed || mergedTones.changed) {
+    toSet[CUSTOM_TONES_KEY] = mergedTones.customTones;
+    toSet[HIDDEN_TONES_KEY] = mergedTones.hiddenToneIds;
   }
 
   if (data.version >= 5 && typeof data.postExamples === 'string') {
@@ -1845,14 +1904,12 @@ async function importFullConfig(data) {
     }
   }
 
-  const tonesForPrompts = resolveToneList(importedTones.customTones);
-  if (data.tonePrompts && typeof data.tonePrompts === 'object') {
-    const resolvedPrompts = resolveTonePrompts(data.tonePrompts, tonesForPrompts);
-    for (const tone of tonesForPrompts) {
-      const prompt = resolvedPrompts[tone.id];
-      if (typeof prompt === 'string' && prompt.trim()) {
-        toSet[TONE_PROMPT_PREFIX + tone.id] = prompt;
-      }
+  const tonesForPrompts = resolveToneList(mergedTones.customTones);
+  const resolvedPrompts = resolveTonePrompts(importedTonePrompts, tonesForPrompts);
+  for (const tone of tonesForPrompts) {
+    const prompt = resolvedPrompts[tone.id] || mergedTones.mergedPrompts[tone.id];
+    if (typeof prompt === 'string' && prompt.trim()) {
+      toSet[TONE_PROMPT_PREFIX + tone.id] = prompt;
     }
   }
 
