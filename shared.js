@@ -1446,6 +1446,18 @@ function validateCorrection(draft, corrected) {
     };
   }
 
+  // Correction is not allowed to add or drop an emoji: that is a content
+  // change, not a spelling fix. Counts (not just sets) catch a duplicate.
+  const sourceEmojis = splitEmojiClusters(source).sort().join('|');
+  const resultEmojis = splitEmojiClusters(result).sort().join('|');
+  if (sourceEmojis !== resultEmojis) {
+    return {
+      changed,
+      safe: false,
+      reason: 'The correction added or removed an emoji. Try again.',
+    };
+  }
+
   const sourceLength = Array.from(source).length;
   const length = Array.from(result).length;
   if (length < Math.max(1, Math.floor(sourceLength * 0.4))) {

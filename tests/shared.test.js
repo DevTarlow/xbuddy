@@ -676,6 +676,12 @@ test('validateCorrection rejects rewrites, truncation, and emptiness', () => {
     S.validateCorrection(draft, `${draft} ${'extra '.repeat(30)}`).safe,
     false
   );
+
+  // Emoji are content, not punctuation: correction cannot add or drop one.
+  assert.equal(S.validateCorrection('hey 😂', 'hey 😂!').safe, true);
+  assert.equal(S.validateCorrection('hey 😂', 'hey 😂😂').safe, false);
+  assert.equal(S.validateCorrection('hey', 'hey 😂').safe, false);
+  assert.equal(S.validateCorrection('hey 😂', 'hey').safe, false);
 });
 
 test('cleanPost strips labels, quote wrappers, fences, and Markdown noise', () => {
