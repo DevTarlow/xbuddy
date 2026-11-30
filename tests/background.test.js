@@ -794,6 +794,7 @@ test('a hosted provider request carries the Bearer key and no thinking switch', 
   assert.equal(request.headers.Authorization, 'Bearer sk-test');
   assert.equal('chat_template_kwargs' in request.body, false);
   assert.equal(request.body.model, 'gpt-4.1-mini');
+  assert.equal(request.body.max_tokens, 250);
 });
 
 test('the local provider keeps the thinking switch and needs no key', async () => {
@@ -961,6 +962,8 @@ test('Gemini requests disable thinking so the reply budget is not consumed', asy
   assert.equal(await env.bg.generateReply('Source post', 'generic'), 'Clean reply.');
   assert.equal(env.requests[0].body.reasoning_effort, 'none');
   assert.equal(env.requests[0].body.model, 'gemini-2.5-flash');
+  // Thinking counts against max_tokens, so Gemini gets a 2,048-token floor.
+  assert.equal(env.requests[0].body.max_tokens, 2048);
 });
 
 test('an empty completion that hit the token cap asks for a larger budget', async () => {

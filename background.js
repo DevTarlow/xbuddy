@@ -230,6 +230,10 @@ function withExamplesCaveat(systemPrompt, turns) {
 // applies its own cleanup.
 async function requestCompletion(settings, systemPrompt, userPrompt, turns = []) {
   const provider = assertLlmReady(settings);
+  // max_tokens is a cap, not a target: the extra room on Gemini keeps hidden
+  // thinking from leaving no space for the reply. Reply length still comes
+  // from the prompt.
+  const maxTokens = Math.max(settings.maxTokens, provider.minOutputTokens || 0);
   const messages = [
     { role: 'system', content: systemPrompt },
     ...turns,
@@ -242,7 +246,7 @@ async function requestCompletion(settings, systemPrompt, userPrompt, turns = [])
     // user/assistant turns in messages. Its temperature range is 0–1.
     body = JSON.stringify({
       model: settings.model,
-      max_tokens: settings.maxTokens,
+      max_tokens: maxTokens,
       temperature: Math.min(1, settings.temperature),
       system: messages
         .filter((message) => message.role === 'system')
@@ -255,7 +259,7 @@ async function requestCompletion(settings, systemPrompt, userPrompt, turns = [])
       model: settings.model,
       messages,
       temperature: settings.temperature,
-      max_tokens: settings.maxTokens,
+      max_tokens: maxTokens,
       // Gemini counts hidden thinking against max_tokens; "none" keeps the
       // reply budget for visible text. Other providers omit the field.
       ...(provider.reasoningEffort ? { reasoning_effort: provider.reasoningEffort } : {}),
