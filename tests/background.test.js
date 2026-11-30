@@ -946,3 +946,38 @@ test('a 403 keeps the provider detail instead of claiming the key was rejected',
     /HTTP 403.*Generative Language API has not been used/
   );
 });
+
+test('Gemini requests disable thinking so the reply budget is not consumed', async () => {
+  const env = createBackground({
+    storage: providerStorage({
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      baseUrl: 'https://generativelanguage.googleapis.com',
+      apiKeys: { gemini: 'test-key' },
+    }),
+    responses: ['Clean reply.'],
+  });
+
+  assert.equal(await env.bg.generateReply('Source post', 'generic'), 'Clean reply.');
+  assert.equal(env.requests[0].body.reasoning_effort, 'none');
+  assert.equal(env.requests[0].body.model, 'gemini-2.5-flash');
+});
+
+test('an empty completion that hit the token cap asks for a larger budget', async () => {
+  const env = createBackground({
+    storage: defaultStorage(),
+    responses: [{
+      json: {
+        choices: [{
+          message: { role: 'assistant', content: null },
+          finish_reason: 'length',
+        }],
+      },
+    }],
+  });
+
+  await assert.rejects(
+    () => env.bg.generateReply('Source post', 'generic'),
+    /output budget on thinking/
+  );
+});

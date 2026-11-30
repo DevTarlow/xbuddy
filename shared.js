@@ -24,6 +24,7 @@ function defineLlmProvider(entry) {
     requiresKey: true,
     editableUrl: false,
     supportsThinking: false,
+    reasoningEffort: '',
     host: '',
     defaultModel: '',
     chatPath: '/v1/chat/completions',
@@ -65,6 +66,9 @@ const LLM_PROVIDERS = Object.freeze([
     baseUrl: 'https://generativelanguage.googleapis.com',
     defaultModel: 'gemini-2.5-flash',
     host: 'generativelanguage.googleapis.com',
+    // Gemini counts hidden thinking against max_tokens, so a small reply cap
+    // can produce an empty completion. "none" disables thinking on Flash.
+    reasoningEffort: 'none',
     chatPath: '/v1beta/openai/chat/completions',
     modelsPath: '/v1beta/openai/models',
   }),

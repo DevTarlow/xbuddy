@@ -256,6 +256,9 @@ async function requestCompletion(settings, systemPrompt, userPrompt, turns = [])
       messages,
       temperature: settings.temperature,
       max_tokens: settings.maxTokens,
+      // Gemini counts hidden thinking against max_tokens; "none" keeps the
+      // reply budget for visible text. Other providers omit the field.
+      ...(provider.reasoningEffort ? { reasoning_effort: provider.reasoningEffort } : {}),
       // Reasoning models spend tokens on thinking. Only the local server is
       // known to accept this chat-template switch; hosted APIs reject unknown
       // fields, and it saves latency on reasoning models.
@@ -304,6 +307,12 @@ async function requestCompletion(settings, systemPrompt, userPrompt, turns = [])
   // Reasoning-only completion — never inject chain-of-thought into the composer.
   if (choice?.message?.reasoning_content) {
     throw new Error('Model returned reasoning only — try again');
+  }
+
+  // Thinking models can spend the whole cap on hidden reasoning and finish
+  // with no visible text. That is a budget problem, not a broken response.
+  if (choice?.finish_reason === 'length') {
+    throw new Error('The model used its output budget on thinking — raise Max reply tokens in Settings');
   }
 
   throw new Error('Unexpected LLM response');
