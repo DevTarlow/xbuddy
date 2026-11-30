@@ -84,6 +84,10 @@ const customToneAddBtn = document.getElementById('custom-tone-add-btn');
 const voicePersonaInput = document.getElementById('voice-persona-input');
 const voiceCasingSelect = document.getElementById('voice-casing-select');
 const voiceEmojiSelect = document.getElementById('voice-emoji-select');
+const favoriteEmojiInput = document.getElementById('favorite-emoji-input');
+const favoriteEmojiAddBtn = document.getElementById('favorite-emoji-add-btn');
+const favoriteEmojiListEl = document.getElementById('favorite-emoji-list');
+const favoriteEmojiEmptyState = document.getElementById('favorite-emoji-empty');
 const voiceHashtagSelect = document.getElementById('voice-hashtag-select');
 const voiceExclamationSelect = document.getElementById('voice-exclamation-select');
 const voiceSkillFeedback = document.getElementById('voice-skill-feedback');
@@ -140,6 +144,7 @@ let hiddenToneIds = [];
 let allTones = [...TONES];
 let voicePersona = DEFAULT_VOICE_PERSONA;
 let voiceStyle = { ...DEFAULT_VOICE_STYLE };
+let favoriteEmojis = [];
 let voiceRules = DEFAULT_VOICE_RULES;
 let voiceRulesOn = true;
 let postExamples = DEFAULT_POST_EXAMPLES;
@@ -499,10 +504,104 @@ function readVoiceStyleFromForm() {
   });
 }
 
+// --- Favorite emojis ---
+function renderFavoriteEmojis() {
+  favoriteEmojiListEl.innerHTML = '';
+
+  const hasEmojis = favoriteEmojis.length > 0;
+  favoriteEmojiEmptyState.style.display = hasEmojis ? 'none' : 'block';
+  favoriteEmojiListEl.style.display = hasEmojis ? '' : 'none';
+
+  for (const emoji of favoriteEmojis) {
+    const chip = document.createElement('span');
+    chip.className = 'emoji-chip';
+    chip.setAttribute('role', 'listitem');
+
+    const text = document.createElement('span');
+    text.textContent = emoji;
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'delete-btn';
+    remove.textContent = '×';
+    remove.title = `Remove ${emoji}`;
+    remove.setAttribute('aria-label', `Remove favorite emoji ${emoji}`);
+    remove.addEventListener('click', () => removeFavoriteEmoji(emoji));
+
+    chip.appendChild(text);
+    chip.appendChild(remove);
+    favoriteEmojiListEl.appendChild(chip);
+  }
+}
+
+async function addFavoriteEmojis() {
+  const raw = favoriteEmojiInput.value;
+  if (!raw.trim()) return;
+
+  const clusters = splitEmojiClusters(raw);
+  if (clusters.length === 0) {
+    flashSaveFeedback(favoriteEmojiAddBtn, 'Add an emoji');
+    showToast('Add at least one emoji', 'error');
+    favoriteEmojiInput.focus();
+    return;
+  }
+
+  const chunks = raw.trim().split(/[\s,;|]+/).filter(Boolean);
+  const graphemes = chunks.reduce(
+    (total, chunk) => total + segmentEmojiGraphemes(chunk).length,
+    0
+  );
+
+  const unique = [];
+  for (const emoji of clusters) {
+    if (favoriteEmojis.includes(emoji) || unique.includes(emoji)) continue;
+    unique.push(emoji);
+  }
+
+  if (unique.length === 0) {
+    flashSaveFeedback(favoriteEmojiAddBtn, 'Already added');
+    favoriteEmojiInput.value = '';
+    return;
+  }
+
+  if (favoriteEmojis.length + unique.length > FAVORITE_EMOJI_LIMITS.maxEmojis) {
+    flashSaveFeedback(favoriteEmojiAddBtn, `Max ${FAVORITE_EMOJI_LIMITS.maxEmojis}`);
+    showToast(
+      `You can save up to ${FAVORITE_EMOJI_LIMITS.maxEmojis} favorite emojis`,
+      'error'
+    );
+    return;
+  }
+
+  const next = [...favoriteEmojis, ...unique];
+  if (!(await saveFlag(FAVORITE_EMOJIS_KEY, next))) return;
+
+  favoriteEmojis = next;
+  renderFavoriteEmojis();
+  favoriteEmojiInput.value = '';
+  favoriteEmojiInput.focus();
+  flashSaveFeedback(favoriteEmojiAddBtn, 'Added ✓');
+
+  const skipped = graphemes > clusters.length ? ' (skipped non-emoji text)' : '';
+  showToast(
+    `Added ${unique.length} favorite emoji${unique.length === 1 ? '' : 's'}${skipped}`
+  );
+}
+
+async function removeFavoriteEmoji(emoji) {
+  const next = favoriteEmojis.filter((item) => item !== emoji);
+  if (next.length === favoriteEmojis.length) return;
+  if (!(await saveFlag(FAVORITE_EMOJIS_KEY, next))) return;
+
+  favoriteEmojis = next;
+  renderFavoriteEmojis();
+}
+
 // --- Voice, examples, and rules ---
 function updateVoiceEditor() {
   voicePersonaInput.value = voicePersona;
   applyVoiceStyleToForm(voiceStyle);
+  renderFavoriteEmojis();
 }
 
 function updateExamplesEditors() {
@@ -524,6 +623,7 @@ async function loadVoiceSettings() {
       VOICE_RULES_ENABLED_KEY,
       POST_EXAMPLES_KEY,
       REPLY_EXAMPLES_KEY,
+      FAVORITE_EMOJIS_KEY,
     ]);
     voicePersona = resolveVoicePersona(stored[VOICE_KEY]);
     voiceStyle = normalizeVoiceStyle(stored[VOICE_STYLE_KEY]);
@@ -531,6 +631,7 @@ async function loadVoiceSettings() {
     voiceRulesOn = stored[VOICE_RULES_ENABLED_KEY] !== false;
     postExamples = resolvePostExamples(stored[POST_EXAMPLES_KEY]);
     replyExamples = resolveReplyExamples(stored[REPLY_EXAMPLES_KEY]);
+    favoriteEmojis = normalizeFavoriteEmojis(stored[FAVORITE_EMOJIS_KEY]);
   } catch (e) {
     console.error('[X Buddy] Failed to load voice settings:', e);
     voicePersona = DEFAULT_VOICE_PERSONA;
@@ -539,6 +640,7 @@ async function loadVoiceSettings() {
     voiceRulesOn = true;
     postExamples = DEFAULT_POST_EXAMPLES;
     replyExamples = DEFAULT_REPLY_EXAMPLES;
+    favoriteEmojis = [];
   }
 }
 
@@ -1351,7 +1453,7 @@ function prepareImportedKeywords(arr) {
 function buildConfig() {
   return {
     app: 'xbuddy',
-    version: 6,
+    version: 7,
     positive: keywords,
     negative: negativeKeywords,
     positiveEnabled,
@@ -1363,6 +1465,7 @@ function buildConfig() {
     replyLength,
     persona: voicePersona,
     voiceStyle: { ...voiceStyle },
+    favoriteEmojis: [...favoriteEmojis],
     voiceRules,
     voiceRulesEnabled: voiceRulesOn,
     postExamples,
@@ -1571,6 +1674,12 @@ async function importFullConfig(data) {
     }
   }
 
+  // Favorite emojis arrived in version 7. Older files leave the current list
+  // alone, the same way a version 5 tone import keeps existing custom tones.
+  if (data.version >= 7 && Array.isArray(data.favoriteEmojis)) {
+    toSet[FAVORITE_EMOJIS_KEY] = normalizeFavoriteEmojis(data.favoriteEmojis);
+  }
+
   // A version 6 file carries custom tones and hidden ids. A version 5 file has
   // neither, so keep the tones already on this browser instead of dropping them.
   const importedTones = resolveImportedToneState(data, customTones, hiddenToneIds);
@@ -1635,6 +1744,7 @@ async function importFullConfig(data) {
     feedRulesEnabled = toSet[FEED_RULES_ENABLED_KEY];
   }
   if (toSet[REPLY_LENGTH_KEY] !== undefined) replyLength = toSet[REPLY_LENGTH_KEY];
+  if (toSet[FAVORITE_EMOJIS_KEY]) favoriteEmojis = [...toSet[FAVORITE_EMOJIS_KEY]];
   if (toSet[LLM_SETTINGS_KEY]) llmSettings = { ...toSet[LLM_SETTINGS_KEY] };
 
   refreshFromState();
@@ -2036,6 +2146,12 @@ voiceCasingSelect.addEventListener('change', () => setVoiceFeedback(''));
 voiceEmojiSelect.addEventListener('change', () => setVoiceFeedback(''));
 voiceHashtagSelect.addEventListener('change', () => setVoiceFeedback(''));
 voiceExclamationSelect.addEventListener('change', () => setVoiceFeedback(''));
+
+favoriteEmojiAddBtn.addEventListener('click', addFavoriteEmojis);
+favoriteEmojiInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') favoriteEmojiAddBtn.click();
+});
+favoriteEmojiInput.addEventListener('input', () => setVoiceFeedback(''));
 
 voiceRulesSaveBtn.addEventListener('click', saveRules);
 voiceRulesRestoreBtn.addEventListener('click', restoreRules);

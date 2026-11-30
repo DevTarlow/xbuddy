@@ -390,6 +390,40 @@
       color: #ff4646;
     }
 
+    .emoji-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+
+    .emoji-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 4px 2px 7px;
+      border-radius: 999px;
+      border: 1px solid #2a2d35;
+      background: #1a1d23;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .emoji-chip .delete-btn {
+      background: none;
+      border: none;
+      color: #6a6e79;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 2px;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+
+    .emoji-chip .delete-btn:hover {
+      color: #ff4646;
+    }
+
     .rule-item {
       align-items: flex-start;
     }
@@ -951,7 +985,7 @@
         <hr class="separator" />
 
         <div class="settings-label" style="margin-top: 10px;">Your Persona:</div>
-        <div class="section-hint" style="margin-bottom: 8px;">Who you are and how you write. This is the first thing the model sees for every Magic Reply and Draft Post. Dashes, Markdown, and hashtags (when off) are cleaned from output automatically.</div>
+        <div class="section-hint" style="margin-bottom: 8px;">Who you are and how you write. This is the first thing the model sees for Magic Reply, Rewrite my draft, and Draft Post. Correct my draft only fixes spelling and grammar, so it ignores the Persona. Dashes, Markdown, and hashtags (when off) are cleaned from output automatically.</div>
         <textarea id="voice-persona-input" rows="4" spellcheck="false" placeholder="Describe who you are and how you write on X…"></textarea>
         <div class="style-grid">
           <div class="style-field">
@@ -972,6 +1006,16 @@
           </div>
         </div>
         <div class="section-hint" style="margin-bottom: 8px;">Hashtags set to Off are also removed from the final text.</div>
+
+        <div class="settings-label">Favorite Emojis:</div>
+        <div class="section-hint" style="margin-bottom: 8px;">Emojis you use often. When Emojis is not Off, Magic Reply and Draft Post may use one when it fits the context; they are never forced. Saved as you add them.</div>
+        <div class="input-row" style="margin-bottom: 8px;">
+          <input type="text" id="favorite-emoji-input" maxlength="64" placeholder="Paste emojis, like 😂 🚀" aria-label="Favorite emoji" />
+          <button id="favorite-emoji-add-btn">Add</button>
+        </div>
+        <div class="emoji-chips" id="favorite-emoji-list" role="list" aria-label="Favorite emojis"></div>
+        <div class="empty-state" id="favorite-emoji-empty" style="padding: 6px 0;">No favorite emojis yet.</div>
+
         <div class="section-hint" id="voice-skill-feedback" role="status" aria-live="polite"></div>
         <button class="btn-primary" id="voice-save-btn">Save Voice</button>
         <div class="action-row" style="margin-top: 6px; margin-bottom: 8px;">
@@ -1067,7 +1111,7 @@
         <button class="btn-outline" id="custom-tone-add-btn">Add Tone</button>
 
         <div class="settings-label" style="margin-top: 14px;">Export / Import:</div>
-        <div class="section-hint" style="margin-bottom: 8px;">Back up keywords, toggles, glow color, feed rules, reply length, persona, style, anti-slop rules, post and reply examples, custom tones, and tone instructions as JSON.</div>
+        <div class="section-hint" style="margin-bottom: 8px;">Back up keywords, toggles, glow color, feed rules, reply length, persona, style, favorite emojis, anti-slop rules, post and reply examples, custom tones, and tone instructions as JSON.</div>
         <div class="action-row">
           <button class="btn-outline" id="export-btn">Export All</button>
           <button class="btn-outline" id="import-btn">Import</button>

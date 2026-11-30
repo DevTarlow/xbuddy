@@ -302,6 +302,15 @@ const VOICE_RULES_LIMITS = Object.freeze({ maxLength: 12000 });
 const POST_EXAMPLES_LIMITS = Object.freeze({ maxLength: 6000 });
 const REPLY_EXAMPLES_LIMITS = Object.freeze({ maxLength: 6000 });
 
+// Emojis the user reaches for often. They guide generated replies and Draft
+// Post output only when the Emoji style is not Off. The list is optional and
+// has no legacy migration: a missing key means none.
+const FAVORITE_EMOJIS_KEY = 'xbBuddyFavoriteEmojis';
+const FAVORITE_EMOJI_LIMITS = Object.freeze({
+  maxEmojis: 24,
+  maxClusterLength: 20,
+});
+
 // The previous defaults (1.7.0 base, then 1.7.1-1.7.3 base plus reply cues).
 // Keep these strings verbatim so only unedited saved defaults upgrade.
 const LEGACY_VOICE_SKILL_BASE = [
@@ -635,12 +644,84 @@ function formatVoiceStyle(raw) {
   return `Style: ${clauses.join('; ')}.`;
 }
 
+// Favorite emojis are user data, but only whole emoji clusters ever reach a
+// prompt. Non-emoji text is rejected, so a pasted sentence cannot smuggle
+// instructions into the system prompt.
+const EMOJI_CLUSTER_PATTERN = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
+const KEYCAP_CLUSTER_PATTERN = /^[0-9#*]\uFE0F?\u20E3$/;
+
+function isEmojiCluster(value) {
+  if (typeof value !== 'string') return false;
+  const chars = Array.from(value);
+  if (chars.length === 0) return false;
+  if (chars.length > FAVORITE_EMOJI_LIMITS.maxClusterLength) return false;
+  return EMOJI_CLUSTER_PATTERN.test(value) || KEYCAP_CLUSTER_PATTERN.test(value);
+}
+
+let emojiSegmenter = null;
+
+function segmentEmojiGraphemes(text) {
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    if (!emojiSegmenter) {
+      emojiSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    }
+    return Array.from(emojiSegmenter.segment(text), (part) => part.segment);
+  }
+  return Array.from(text);
+}
+
+// Accept a pasted run ("😂🚀"), a spaced list ("😂 🚀"), or one entry at a time.
+// Whole grapheme clusters keep flags, skin tones, keycaps, and ZWJ sequences
+// intact.
+function splitEmojiClusters(raw) {
+  if (typeof raw !== 'string') return [];
+  const text = raw.replace(/\r\n?/g, '\n').trim();
+  if (!text) return [];
+  const clusters = [];
+  for (const chunk of text.split(/[\s,;|]+/)) {
+    if (!chunk) continue;
+    clusters.push(...segmentEmojiGraphemes(chunk));
+  }
+  return clusters.filter(isEmojiCluster);
+}
+
+function normalizeFavoriteEmojis(raw) {
+  const source = Array.isArray(raw) ? raw : [raw];
+  const seen = new Set();
+  const out = [];
+  for (const item of source) {
+    if (typeof item !== 'string') continue;
+    for (const cluster of splitEmojiClusters(item)) {
+      if (seen.has(cluster)) continue;
+      seen.add(cluster);
+      out.push(cluster);
+      if (out.length >= FAVORITE_EMOJI_LIMITS.maxEmojis) return out;
+    }
+  }
+  return out;
+}
+
+// The cue has to stay optional: a small model told to "use an emoji" adds one
+// to every draft. It is also silent when the Emoji style is Off.
+function formatFavoriteEmojiCue(rawEmojis, surface = 'reply', style = DEFAULT_VOICE_STYLE) {
+  const emojis = normalizeFavoriteEmojis(rawEmojis);
+  if (emojis.length === 0) return '';
+  if (normalizeVoiceStyle(style).emojis === 'off') return '';
+
+  const list = emojis.join(' ');
+  if (surface === 'post') {
+    return `Emoji preferences: when an emoji genuinely fits, prefer one of these: ${list}. Use at most two in a post, keep any emoji the note already has instead of swapping it, and add none on serious or purely informational posts.`;
+  }
+  return `Emoji preferences: when an emoji genuinely fits the mood of the reply, use at most one of these: ${list}. Most replies need none, so skip it on serious or purely informational posts and never force one.`;
+}
+
 function resolveVoiceSettings(input = {}) {
   if (typeof input === 'string') {
     return {
       persona: resolveVoicePersona(input),
       style: { ...DEFAULT_VOICE_STYLE },
       rules: DEFAULT_VOICE_RULES,
+      favoriteEmojis: [],
     };
   }
 
@@ -649,6 +730,7 @@ function resolveVoiceSettings(input = {}) {
     persona: resolveVoicePersona(src.persona),
     style: normalizeVoiceStyle(src.style),
     rules: resolveVoiceRules(src.rules, src.rulesEnabled),
+    favoriteEmojis: normalizeFavoriteEmojis(src.favoriteEmojis),
   };
 }
 
@@ -1168,6 +1250,7 @@ function composeReplySystemPrompt(voice, toneInstruction) {
   return [
     resolved.persona,
     formatVoiceStyle(resolved.style),
+    formatFavoriteEmojiCue(resolved.favoriteEmojis, 'reply', resolved.style),
     resolved.rules,
     REPLY_VOICE_CUES,
     String(toneInstruction || '').trim(),
@@ -1179,6 +1262,7 @@ function composePostSystemPrompt(voice) {
   return [
     resolved.persona,
     formatVoiceStyle(resolved.style),
+    formatFavoriteEmojiCue(resolved.favoriteEmojis, 'post', resolved.style),
     resolved.rules,
     POST_VOICE_CUES,
   ].filter(Boolean).join('\n\n');

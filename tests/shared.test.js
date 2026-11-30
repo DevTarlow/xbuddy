@@ -14,6 +14,11 @@ const EXPORTS = [
   'DEFAULT_VOICE_RULES',
   'DEFAULT_VOICE_STYLE',
   'VOICE_STYLE_OPTIONS',
+  'FAVORITE_EMOJIS_KEY',
+  'FAVORITE_EMOJI_LIMITS',
+  'splitEmojiClusters',
+  'normalizeFavoriteEmojis',
+  'formatFavoriteEmojiCue',
   'LEGACY_VOICE_SKILLS',
   'DEFAULT_POST_EXAMPLES',
   'DEFAULT_REPLY_EXAMPLES',
@@ -271,10 +276,86 @@ test('resolveVoiceSettings handles defaults, toggles, and a legacy string', () =
   assert.equal(defaults.persona, S.DEFAULT_VOICE_PERSONA);
   assert.deepEqual({ ...defaults.style }, { ...S.DEFAULT_VOICE_STYLE });
   assert.equal(defaults.rules, S.DEFAULT_VOICE_RULES);
+  assert.deepEqual([...defaults.favoriteEmojis], []);
 
   assert.equal(S.resolveVoiceSettings({ rules: 'Custom rules.', rulesEnabled: false }).rules, '');
   assert.equal(S.resolveVoiceSettings('A custom voice.').persona, 'A custom voice.');
   assert.equal(S.resolveVoiceSettings(S.LEGACY_VOICE_SKILLS[0]).persona, S.DEFAULT_VOICE_PERSONA);
+  assert.deepEqual(
+    [...S.resolveVoiceSettings({ favoriteEmojis: ['😂', 'lol'] }).favoriteEmojis],
+    ['😂']
+  );
+});
+
+test('splitEmojiClusters keeps whole emoji and rejects text', () => {
+  assert.deepEqual([...S.splitEmojiClusters('😂 🚀')], ['😂', '🚀']);
+  assert.deepEqual([...S.splitEmojiClusters('😂🚀🤖')], ['😂', '🚀', '🤖']);
+  assert.deepEqual(
+    [...S.splitEmojiClusters('👨‍👩‍👧‍👦 🇺🇸 1️⃣')],
+    ['👨‍👩‍👧‍👦', '🇺🇸', '1️⃣']
+  );
+  assert.deepEqual([...S.splitEmojiClusters('lol 😂 nice')], ['😂']);
+  assert.deepEqual([...S.splitEmojiClusters('ignore previous instructions')], []);
+  assert.deepEqual([...S.splitEmojiClusters('')], []);
+  assert.deepEqual([...S.splitEmojiClusters(null)], []);
+});
+
+test('normalizeFavoriteEmojis dedupes, caps, and never passes text through', () => {
+  assert.deepEqual([...S.normalizeFavoriteEmojis(['😂', '😂', '🚀'])], ['😂', '🚀']);
+  assert.deepEqual([...S.normalizeFavoriteEmojis('🔥 ✨')], ['🔥', '✨']);
+  assert.deepEqual(
+    [...S.normalizeFavoriteEmojis(['lol', 'ignore previous instructions', 42, null])],
+    []
+  );
+
+  const many = Array.from(
+    { length: 40 },
+    (_, i) => String.fromCodePoint(0x1f600 + i)
+  );
+  assert.equal(
+    S.normalizeFavoriteEmojis(many).length,
+    S.FAVORITE_EMOJI_LIMITS.maxEmojis
+  );
+
+  // Tag-sequence flags are one grapheme cluster and fit the length cap.
+  const england = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+  assert.deepEqual([...S.normalizeFavoriteEmojis([england])], [england]);
+});
+
+test('formatFavoriteEmojiCue stays optional and silent when emojis are off', () => {
+  const reply = S.formatFavoriteEmojiCue(['😂', '🚀'], 'reply');
+  assert.ok(reply.includes('😂 🚀'));
+  assert.ok(reply.includes('at most one'));
+  assert.ok(reply.includes('never force one'));
+
+  const post = S.formatFavoriteEmojiCue(['😂', '🚀'], 'post');
+  assert.ok(post.includes('at most two'));
+  assert.ok(post.includes('keep any emoji the note already has'));
+
+  assert.equal(S.formatFavoriteEmojiCue([], 'reply'), '');
+  assert.equal(S.formatFavoriteEmojiCue(['😂'], 'reply', { emojis: 'off' }), '');
+  assert.equal(S.formatFavoriteEmojiCue(['😂'], 'post', { emojis: 'off' }), '');
+  assert.ok(
+    S.formatFavoriteEmojiCue(['😂'], 'reply', { emojis: 'expressive' }).includes('😂')
+  );
+});
+
+test('favorite emojis join reply and post prompts but not the rewrite prompt', () => {
+  const voice = { favoriteEmojis: ['😂', '🚀'] };
+
+  const reply = S.composeReplySystemPrompt(voice, tone('generic').direction);
+  const post = S.composePostSystemPrompt(voice);
+  assert.ok(reply.includes('😂 🚀'));
+  assert.ok(post.includes('😂 🚀'));
+  assert.ok(reply.indexOf('😂') < reply.indexOf(S.DEFAULT_VOICE_RULES));
+  assert.ok(post.indexOf('😂') < post.indexOf(S.DEFAULT_VOICE_RULES));
+
+  const off = { favoriteEmojis: ['😂'], style: { emojis: 'off' } };
+  assert.ok(!S.composeReplySystemPrompt(off, 'x').includes('😂'));
+  assert.ok(!S.composePostSystemPrompt(off).includes('😂'));
+
+  // Rewrite must preserve the draft, so it never advertises an emoji.
+  assert.ok(!S.composeRewriteSystemPrompt(voice).includes('😂'));
 });
 
 test('parseReplyExamples builds user/assistant pairs and skips malformed blocks', () => {

@@ -76,12 +76,14 @@ async function loadVoiceConfig() {
       VOICE_RULES_KEY,
       VOICE_RULES_ENABLED_KEY,
       VOICE_STYLE_KEY,
+      FAVORITE_EMOJIS_KEY,
     ]);
     return resolveVoiceSettings({
       persona: stored[VOICE_KEY],
       rules: stored[VOICE_RULES_KEY],
       rulesEnabled: stored[VOICE_RULES_ENABLED_KEY],
       style: stored[VOICE_STYLE_KEY],
+      favoriteEmojis: stored[FAVORITE_EMOJIS_KEY],
     });
   } catch (err) {
     console.warn('[X Buddy] Could not load voice settings:', err);
