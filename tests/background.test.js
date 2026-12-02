@@ -676,6 +676,66 @@ test('correctReply keeps the Gemini thinking floor for a long draft', async () =
   );
 });
 
+test('correctReply raises the Anthropic completion cap for a long draft', async () => {
+  const draft = 'a'.repeat(3500);
+  const env = createBackground({
+    storage: defaultStorage({
+      xbBuddyReplyExamples: '',
+      xbBuddyLlmSettings: {
+        ...LLM_SETTINGS,
+        provider: 'anthropic',
+        baseUrl: 'https://api.anthropic.com',
+        model: 'claude-haiku-4-5',
+        apiKeys: { anthropic: 'sk-ant-test' },
+      },
+    }),
+    responses: [{ json: { content: [{ type: 'text', text: draft }] } }],
+  });
+
+  const result = await env.bg.correctReply(draft);
+
+  assert.equal(result.changed, false);
+  // Anthropic has no hidden-thinking floor, so the draft's own need wins:
+  // ceil(3,500 / 3) + 64 = 1,231 output tokens.
+  assert.equal(env.requests[0].body.max_tokens, Math.ceil(3500 / 3) + 64);
+  assert.equal(env.requests[0].body.system, env.shared.CORRECT_SYSTEM_PROMPT);
+  assert.equal(env.requests[0].body.messages.length, 1);
+  assert.equal(env.requests[0].body.messages[0].role, 'user');
+  assert.equal(env.requests[0].headers['x-api-key'], 'sk-ant-test');
+  assert.equal(new URL(env.requests[0].url).hostname, 'api.anthropic.com');
+});
+
+test('correctReply raises the custom endpoint completion cap for a long draft', async () => {
+  const draft = 'a'.repeat(3500);
+  const env = createBackground({
+    storage: defaultStorage({
+      xbBuddyReplyExamples: '',
+      xbBuddyLlmSettings: {
+        ...LLM_SETTINGS,
+        provider: 'custom',
+        baseUrl: 'https://llm.example.com',
+        model: 'house-model',
+        apiKeys: {},
+      },
+    }),
+    responses: [draft],
+  });
+
+  const result = await env.bg.correctReply(draft);
+
+  assert.equal(result.changed, false);
+  // A custom OpenAI-compatible endpoint has no provider floor either: the
+  // raised correction cap is sent as-is, without the Gemini-only fields.
+  assert.equal(env.requests[0].body.max_tokens, Math.ceil(3500 / 3) + 64);
+  assert.equal('reasoning_effort' in env.requests[0].body, false);
+  assert.equal('chat_template_kwargs' in env.requests[0].body, false);
+  assert.equal(env.requests[0].body.messages.length, 2);
+  assert.equal(env.requests[0].body.messages[0].role, 'system');
+  assert.equal(env.requests[0].body.messages[0].content, env.shared.CORRECT_SYSTEM_PROMPT);
+  assert.equal(new URL(env.requests[0].url).hostname, 'llm.example.com');
+  assert.equal(env.requests[0].url, 'https://llm.example.com/v1/chat/completions');
+});
+
 test('correctReply refuses a correction that rewrites the draft', async () => {
   const env = createBackground({
     storage: defaultStorage({ xbBuddyReplyExamples: '' }),
