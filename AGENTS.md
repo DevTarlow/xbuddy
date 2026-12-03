@@ -7,7 +7,7 @@ Chrome Manifest V3 extension that enhances X/Twitter with keyword highlighting, 
 No build step and no runtime dependencies. `package.json` only carries the test script.
 
 - `chrome://extensions` → Load unpacked → select this directory
-- `npm test` — fast unit tests for shared helpers, prompt assembly, cleanup, generation, and the service-worker recovery guards (`node --test tests/*.test.js`)
+- `npm test` — fast unit tests for shared helpers, prompt assembly, cleanup, generation, the service-worker recovery guards, popup tab/confirmation state, and the content-script Undo and draft-prompt paths (`node --test tests/*.test.js`)
 - CI (`.github/workflows/ci.yml`) runs `npm test` on every push and pull request. There is nothing to install.
 
 ## Development Workflow
@@ -44,7 +44,7 @@ We work one task at a time. The flow is:
 
 ### Manual test checklist
 
-Run `npm test` first. The unit tests cover the pure shared helpers and the service-worker recovery guards; before committing a behavior change, also check:
+Run `npm test` first. The unit tests cover the pure shared helpers, the service-worker recovery guards, and the popup/content regression paths; before committing a behavior change, also check:
 
 - The extension loads at `chrome://extensions` with no errors.
 - With X already open, reloading the extension brings the features back without a manual refresh.
@@ -147,6 +147,9 @@ styles.css             — Content script styles (glow + hidden post + composer 
 icons/                 — Extension icons (16, 48, 128 PNG)
 tests/shared.test.js   — Node test runner coverage for the LLM provider registry and manifest host-permission coverage, settings migration, voice migration, style/rules, favorite emojis, example parsing and the few-shot budget, prompt composition (reply, post, rewrite, and correction), the rewrite and correction prompt budgets, output cleanup (including CLI flags and technical terms), banned phrases, custom tones, tone fallback/import, nudges, voice parsing, and surface classification
 tests/background.test.js — VM harness coverage for provider routing, the Anthropic adapter, model discovery and status, tab-recovery guards, few-shot request assembly and trimming, rewrite and correction requests, banned retry, nudges, and voice generation
+tests/popup.test.js    — VM harness coverage for Feed/Voice & AI/Setup tab state and persistence, inline confirmation arming/reset, and the dismissed AI setup banner across config imports
+tests/content.test.js  — VM harness coverage for nudge-bar Undo restoration and `.xb-draft-prompt` Escape dismissal
+tests/helpers/fake-dom.js — Minimal DOM, timer, and chrome stubs shared by the popup and content VM tests
 ```
 
 ### Storage keys
