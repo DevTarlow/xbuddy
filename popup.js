@@ -8,6 +8,7 @@ const POSITIVE_ENABLED_KEY = 'xbBuddyPositiveEnabled';
 const NEGATIVE_ENABLED_KEY = 'xbBuddyNegativeEnabled';
 const GLOW_KEY = 'xbBuddyGlowColor';
 const SETTINGS_OPEN_KEY = 'xbBuddySettingsOpen';
+const SETUP_BANNER_DISMISSED_KEY = 'xbBuddySetupBannerDismissed';
 const DEFAULT_GLOW_COLOR = '#00ff41';
 
 const PAGE_SIZE = 5;
@@ -46,12 +47,14 @@ const negativePageInfo = document.getElementById('negative-page-info');
 const clearNegativeBtn = document.getElementById('clear-negative-btn');
 const feedRulesSection = document.getElementById('feed-rules-section');
 const feedRulesToggle = document.getElementById('feed-rules-toggle');
+const feedRulesCount = document.getElementById('feed-rules-count');
 const feedRuleAction = document.getElementById('feed-rule-action');
 const feedRuleMetric = document.getElementById('feed-rule-metric');
 const feedRuleOp = document.getElementById('feed-rule-op');
 const feedRuleThreshold = document.getElementById('feed-rule-threshold');
 const feedRuleMaxRow = document.getElementById('feed-rule-max-row');
 const feedRuleThresholdMax = document.getElementById('feed-rule-threshold-max');
+const feedRulePreview = document.getElementById('feed-rule-preview');
 const feedRuleAddBtn = document.getElementById('feed-rule-add-btn');
 const feedRuleListEl = document.getElementById('feed-rule-list');
 const feedRuleEmptyState = document.getElementById('feed-rule-empty-state');
@@ -60,9 +63,10 @@ const settingsToggle = document.getElementById('settings-toggle');
 const settingsArrow = document.getElementById('settings-arrow');
 const settingsBody = document.getElementById('settings-body');
 const glowColorInput = document.getElementById('glow-color-input');
-const saveGlowColorBtn = document.getElementById('save-glow-color-btn');
+const glowColorStatus = document.getElementById('glow-color-status');
 const llmProviderSelect = document.getElementById('llm-provider-select');
 const llmProviderHint = document.getElementById('llm-provider-hint');
+const llmUrlGroup = document.getElementById('llm-url-group');
 const llmUrlInput = document.getElementById('llm-url-input');
 const llmUrlHint = document.getElementById('llm-url-hint');
 const llmKeyLabel = document.getElementById('llm-key-label');
@@ -72,6 +76,8 @@ const llmKeyStatus = document.getElementById('llm-key-status');
 const llmThinkingSection = document.getElementById('llm-thinking-section');
 const llmModelInput = document.getElementById('llm-model-input');
 const llmModelListEl = document.getElementById('llm-model-list');
+const llmModelSelectRow = document.getElementById('llm-model-select-row');
+const llmModelSelect = document.getElementById('llm-model-select');
 const llmFetchModelsBtn = document.getElementById('llm-fetch-models-btn');
 const llmTemperatureInput = document.getElementById('llm-temperature-input');
 const llmMaxTokensInput = document.getElementById('llm-max-tokens-input');
@@ -132,8 +138,12 @@ const llmDot = document.getElementById('llm-dot');
 const llmLabel = document.getElementById('llm-label');
 const accessBanner = document.getElementById('access-banner');
 const grantAccessBtn = document.getElementById('grant-access-btn');
+const aiSetupBanner = document.getElementById('ai-setup-banner');
+const setupAiBtn = document.getElementById('setup-ai-btn');
+const dismissSetupBannerBtn = document.getElementById('dismiss-setup-banner-btn');
 
 // --- State ---
+let setupBannerDismissed = false;
 let keywords = [];
 let negativeKeywords = [];
 let enabled = true;
@@ -228,14 +238,27 @@ grantAccessBtn?.addEventListener('click', async () => {
   }
 });
 
+function setButtonDirty(btn, isDirty) {
+  if (!btn) return;
+  if (!btn._cleanText) btn._cleanText = btn.textContent;
+  btn._originalText = btn._cleanText;
+  btn.classList.toggle('btn-dirty', Boolean(isDirty));
+  if (!btn._flashTimer) {
+    btn.textContent = isDirty ? `${btn._cleanText} (unsaved)` : btn._cleanText;
+  }
+}
+
 function flashSaveFeedback(btn, text, duration = 1500) {
   if (!btn) return;
-  if (!btn._originalText) btn._originalText = btn.textContent;
+  if (!btn._cleanText) btn._cleanText = btn.textContent;
+  if (!btn._originalText) btn._originalText = btn._cleanText;
   if (btn._flashTimer) clearTimeout(btn._flashTimer);
   btn.textContent = text;
   btn.disabled = true;
   btn._flashTimer = setTimeout(() => {
-    btn.textContent = btn._originalText;
+    btn.textContent = btn.classList.contains('btn-dirty')
+      ? `${btn._cleanText} (unsaved)`
+      : btn._cleanText;
     btn.disabled = false;
     btn._flashTimer = null;
   }, duration);
@@ -325,6 +348,7 @@ function updateToneEditor() {
     ? 'Keep at least one tone in the Magic Reply menu'
     : 'Show or hide this tone in the Magic Reply menu';
   setToneFeedback('');
+  setButtonDirty(saveToneBtn, false);
 }
 
 // A custom tone can carry the same label as a tone that shipped later. Fold it
@@ -730,7 +754,16 @@ async function saveVoice() {
   voicePersona = persona;
   voiceStyle = style;
   setVoiceFeedback('');
+  setButtonDirty(voiceSaveBtn, false);
   flashSaveFeedback(voiceSaveBtn, 'Saved ✓');
+}
+
+async function saveVoiceStyleOnly() {
+  const style = readVoiceStyleFromForm();
+  if (!(await saveFlag(VOICE_STYLE_KEY, style))) return;
+  voiceStyle = style;
+  setVoiceFeedback('');
+  showToast('Writing style updated');
 }
 
 async function restoreVoice() {
@@ -748,6 +781,7 @@ async function restoreVoice() {
   voicePersonaInput.value = voicePersona;
   applyVoiceStyleToForm(voiceStyle);
   setVoiceFeedback('');
+  setButtonDirty(voiceSaveBtn, false);
   flashSaveFeedback(voiceRestoreBtn, 'Restored ✓');
 }
 
@@ -773,6 +807,7 @@ async function saveRules() {
   voiceRules = value;
   voiceRulesOn = voiceRulesEnabled.checked;
   setRulesFeedback('');
+  setButtonDirty(voiceRulesSaveBtn, false);
   flashSaveFeedback(voiceRulesSaveBtn, 'Saved ✓');
 }
 
@@ -791,6 +826,7 @@ async function restoreRules() {
   voiceRulesInput.value = voiceRules;
   voiceRulesEnabled.checked = true;
   setRulesFeedback('');
+  setButtonDirty(voiceRulesSaveBtn, false);
   flashSaveFeedback(voiceRulesRestoreBtn, 'Restored ✓');
 }
 
@@ -819,7 +855,8 @@ async function handleRulesImportFile() {
       return;
     }
     voiceRulesInput.value = text;
-    setRulesFeedback('Loaded — review and Save Rules');
+    setButtonDirty(voiceRulesSaveBtn, true);
+    setRulesFeedback('Loaded — review and click Save Rules');
   } catch (e) {
     console.error('[X Buddy] Failed to read rules file:', e);
     setRulesFeedback('Could not read that file', true);
@@ -837,6 +874,7 @@ async function savePostExamples() {
   }
   if (!(await saveFlag(POST_EXAMPLES_KEY, value))) return;
   postExamples = value;
+  setButtonDirty(postExamplesSaveBtn, false);
   flashSaveFeedback(postExamplesSaveBtn, value ? 'Saved ✓' : 'Cleared');
 }
 
@@ -844,7 +882,8 @@ async function restorePostExamples() {
   if (!(await saveFlag(POST_EXAMPLES_KEY, DEFAULT_POST_EXAMPLES))) return;
   postExamples = DEFAULT_POST_EXAMPLES;
   postExamplesInput.value = DEFAULT_POST_EXAMPLES;
-  flashSaveFeedback(postExamplesRestoreBtn, 'Restored ✓');
+  setButtonDirty(postExamplesSaveBtn, false);
+  flashSaveFeedback(postExamplesRestoreBtn, 'Cleared ✓');
 }
 
 async function saveReplyExamples() {
@@ -858,6 +897,7 @@ async function saveReplyExamples() {
   replyExamples = value;
 
   const pairs = parseReplyExamples(value).length;
+  setButtonDirty(replyExamplesSaveBtn, false);
   flashSaveFeedback(replyExamplesSaveBtn, value ? 'Saved ✓' : 'Cleared');
   if (value && pairs === 0) {
     showToast('Saved, but no Post:/Reply: pairs were found');
@@ -868,7 +908,8 @@ async function restoreReplyExamples() {
   if (!(await saveFlag(REPLY_EXAMPLES_KEY, DEFAULT_REPLY_EXAMPLES))) return;
   replyExamples = DEFAULT_REPLY_EXAMPLES;
   replyExamplesInput.value = DEFAULT_REPLY_EXAMPLES;
-  flashSaveFeedback(replyExamplesRestoreBtn, 'Restored ✓');
+  setButtonDirty(replyExamplesSaveBtn, false);
+  flashSaveFeedback(replyExamplesRestoreBtn, 'Cleared ✓');
 }
 
 async function generateVoiceFromSamples() {
@@ -908,7 +949,8 @@ async function generateVoiceFromSamples() {
 
     voicePersonaInput.value = response.voice.persona;
     applyVoiceStyleToForm(response.voice.style);
-    setGenerateFeedback('Voice generated. Review it, then click Save Voice.');
+    setButtonDirty(voiceSaveBtn, true);
+    setGenerateFeedback('Voice generated above. Review it, then click Save Voice.');
     voicePersonaInput.focus();
   } catch (err) {
     console.error('[X Buddy] Failed to generate a voice:', err);
@@ -950,11 +992,30 @@ function setLlmFeedback(message, isError = false) {
 
 function populateLlmModels(models) {
   llmModelListEl.innerHTML = '';
-  for (const model of models.slice(0, 200)) {
-    const option = document.createElement('option');
-    option.value = model;
-    llmModelListEl.appendChild(option);
+  llmModelSelect.innerHTML = '';
+
+  const list = Array.isArray(models) ? models.slice(0, 200) : [];
+  llmModelSelectRow.hidden = list.length === 0;
+  if (list.length === 0) return;
+
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = `Pick from ${list.length} fetched model${list.length === 1 ? '' : 's'}…`;
+  llmModelSelect.appendChild(placeholder);
+
+  for (const model of list) {
+    const dataOption = document.createElement('option');
+    dataOption.value = model;
+    llmModelListEl.appendChild(dataOption);
+
+    const selectOption = document.createElement('option');
+    selectOption.value = model;
+    selectOption.textContent = model;
+    llmModelSelect.appendChild(selectOption);
   }
+
+  const currentModel = llmModelInput.value.trim();
+  llmModelSelect.value = list.includes(currentModel) ? currentModel : '';
 }
 
 function populateLlmProviders() {
@@ -978,24 +1039,25 @@ function updateLlmProviderUi() {
   const provider = currentLlmProvider();
   const savedKey = getLlmApiKey({ provider: provider.id, apiKeys: llmSettings.apiKeys });
 
+  llmUrlGroup.hidden = !provider.editableUrl;
   llmUrlInput.readOnly = !provider.editableUrl;
   llmUrlInput.placeholder = provider.editableUrl
     ? (provider.id === 'local' ? 'http://localhost:8080' : 'https://api.example.com')
     : '';
 
   if (provider.id === 'local') {
-    llmProviderHint.textContent = 'No cloud requests: replies and drafts run on this machine.';
+    llmProviderHint.textContent = 'Runs on your computer — nothing is sent to the cloud.';
     llmUrlHint.textContent = 'localhost or 127.0.0.1. Include the port; /v1 is added automatically.';
     llmKeyLabel.textContent = 'API Key (optional):';
-    llmApiKeyInput.placeholder = 'Only if your server requires one';
+    llmApiKeyInput.placeholder = 'Only if your local server requires one';
   } else if (provider.id === 'custom') {
-    llmProviderHint.textContent = 'Any server that implements the OpenAI Chat Completions API.';
+    llmProviderHint.textContent = 'Connect any OpenAI-compatible endpoint.';
     llmUrlHint.textContent = 'Use an https:// URL; localhost may use http://. /v1 is added automatically.';
     llmKeyLabel.textContent = 'API Key (optional):';
     llmApiKeyInput.placeholder = 'Only if your server requires one';
   } else {
-    llmProviderHint.textContent = `Requests go to ${provider.host}. Your key stays in this browser.`;
-    llmUrlHint.textContent = 'Fixed for this provider.';
+    llmProviderHint.textContent = `Uses ${provider.host}. Your key stays in this browser.`;
+    llmUrlHint.textContent = '';
     llmKeyLabel.textContent = 'API Key:';
     llmApiKeyInput.placeholder = `Paste your ${provider.label} API key`;
   }
@@ -1019,6 +1081,7 @@ function applyLlmSettingsToForm() {
   llmApiKeyInput.type = 'password';
   llmKeyToggleBtn.textContent = 'Show';
   llmKeyToggleBtn.setAttribute('aria-label', 'Show API key');
+  setButtonDirty(saveLlmBtn, false);
   updateLlmProviderUi();
 }
 
@@ -1030,7 +1093,10 @@ function handleLlmProviderChange() {
   llmModelInput.value = provider.defaultModel;
   llmApiKeyInput.value = getLlmApiKey({ provider: provider.id, apiKeys: llmSettings.apiKeys });
   llmModelListEl.innerHTML = '';
+  llmModelSelect.innerHTML = '';
+  llmModelSelectRow.hidden = true;
   setLlmFeedback('');
+  setButtonDirty(saveLlmBtn, true);
   updateLlmProviderUi();
 }
 
@@ -1213,9 +1279,11 @@ async function fetchLlmModels() {
       setLlmFeedback('Server returned no models — type the name manually');
     } else if (!llmModelInput.value.trim()) {
       llmModelInput.value = models[0];
-      setLlmFeedback(`Found ${models.length} model${models.length === 1 ? '' : 's'} — selected ${models[0]}. Click Save LLM Settings.`);
+      llmModelSelect.value = models[0];
+      setButtonDirty(saveLlmBtn, true);
+      setLlmFeedback(`Found ${models.length} model${models.length === 1 ? '' : 's'} — selected ${models[0]}. Save AI Settings to apply.`);
     } else {
-      setLlmFeedback(`Found ${models.length} model${models.length === 1 ? '' : 's'}`);
+      setLlmFeedback(`Found ${models.length} model${models.length === 1 ? '' : 's'} — pick one below or keep yours`);
     }
   } catch (err) {
     console.error('[X Buddy] Failed to fetch models:', err);
@@ -1242,6 +1310,7 @@ async function loadState() {
       FEED_RULES_KEY,
       FEED_RULES_ENABLED_KEY,
       SETTINGS_OPEN_KEY,
+      SETUP_BANNER_DISMISSED_KEY,
       LLM_SETTINGS_KEY,
       REPLY_LENGTH_KEY,
     ]);
@@ -1254,6 +1323,7 @@ async function loadState() {
     feedRules = normalizeFeedRules(result[FEED_RULES_KEY]);
     feedRulesEnabled = result[FEED_RULES_ENABLED_KEY] !== false;
     settingsOpen = result[SETTINGS_OPEN_KEY] === true;
+    setupBannerDismissed = result[SETUP_BANNER_DISMISSED_KEY] === true;
     llmSettings = normalizeLlmSettings(result[LLM_SETTINGS_KEY]);
     replyLength = normalizeReplyLength(result[REPLY_LENGTH_KEY]);
   } catch (e) {
@@ -1441,16 +1511,46 @@ function populateFeedRuleSelectors() {
 function updateFeedRuleRangeUI() {
   const isBetween = feedRuleOp.value === 'between';
   feedRuleMaxRow.style.display = isBetween ? '' : 'none';
-  feedRuleThreshold.placeholder = isBetween ? 'Minimum' : 'Count';
+  feedRuleThreshold.placeholder = isBetween ? 'Min (e.g. 1k)' : 'Count (e.g. 1k)';
   feedRuleThreshold.setAttribute(
     'aria-label',
     isBetween ? 'Minimum count' : 'Rule threshold'
   );
+  updateFeedRulePreview();
+}
+
+function updateFeedRulePreview() {
+  if (!feedRulePreview) return;
+  const threshold = parseFeedRuleCount(feedRuleThreshold.value);
+  const isBetween = feedRuleOp.value === 'between';
+  const thresholdMax = isBetween ? parseFeedRuleCount(feedRuleThresholdMax.value) : null;
+
+  if (threshold === null || (isBetween && (thresholdMax === null || threshold > thresholdMax))) {
+    feedRulePreview.hidden = true;
+    feedRulePreview.textContent = '';
+    return;
+  }
+
+  const previewRule = normalizeFeedRule({
+    action: feedRuleAction.value,
+    metric: feedRuleMetric.value,
+    op: feedRuleOp.value,
+    threshold,
+    ...(isBetween ? { thresholdMax } : {}),
+  });
+  const text = previewRule ? formatFeedRule(previewRule) : '';
+  feedRulePreview.hidden = !text;
+  feedRulePreview.textContent = text ? `Preview: ${text}` : '';
 }
 
 function renderFeedRules() {
   feedRuleListEl.innerHTML = '';
   clearFeedRulesBtn.hidden = feedRules.length === 0;
+  if (feedRulesCount) {
+    feedRulesCount.textContent = feedRules.length > 0
+      ? `(${feedRules.length}/${FEED_RULE_LIMITS.maxRules})`
+      : '';
+  }
 
   if (feedRules.length === 0) {
     feedRuleEmptyState.style.display = 'block';
@@ -1485,19 +1585,17 @@ function renderFeedRules() {
 
 async function addFeedRule() {
   const raw = feedRuleThreshold.value.trim();
-  const threshold = Number(raw);
+  const threshold = parseFeedRuleCount(raw);
   const isBetween = feedRuleOp.value === 'between';
   const minCount = FEED_RULE_LIMITS.thresholdMin;
   const maxCount = FEED_RULE_LIMITS.thresholdMax;
 
-  if (!raw || !Number.isInteger(threshold) ||
-      threshold < minCount ||
-      threshold > maxCount) {
+  if (!raw || threshold === null) {
     flashSaveFeedback(feedRuleAddBtn, isBetween ? 'Invalid minimum' : 'Invalid count');
     showToast(
       isBetween
-        ? `Enter a minimum whole number from ${minCount} to ${maxCount.toLocaleString('en-US')}`
-        : `Enter a whole number from ${minCount} to ${maxCount.toLocaleString('en-US')}`,
+        ? 'Enter a valid minimum (e.g. 500 or 1k)'
+        : 'Enter a valid count (e.g. 500 or 1k)',
       'error'
     );
     feedRuleThreshold.focus();
@@ -1507,14 +1605,11 @@ async function addFeedRule() {
   let thresholdMax;
   if (isBetween) {
     const rawMax = feedRuleThresholdMax.value.trim();
-    const max = Number(rawMax);
+    const max = parseFeedRuleCount(rawMax);
 
-    if (!rawMax || !Number.isInteger(max) || max < minCount || max > maxCount) {
+    if (!rawMax || max === null || max < minCount || max > maxCount) {
       flashSaveFeedback(feedRuleAddBtn, 'Invalid maximum');
-      showToast(
-        `Enter a maximum whole number from ${minCount} to ${maxCount.toLocaleString('en-US')}`,
-        'error'
-      );
+      showToast('Enter a valid maximum (e.g. 5000 or 5k)', 'error');
       feedRuleThresholdMax.focus();
       return;
     }
@@ -1564,6 +1659,7 @@ async function addFeedRule() {
 
   feedRuleThreshold.value = '';
   feedRuleThresholdMax.value = '';
+  updateFeedRulePreview();
   renderFeedRules();
   showToast('Feed rule added');
 }
@@ -1730,6 +1826,12 @@ function refreshFromState() {
   setRulesFeedback('');
   setGenerateFeedback('');
   setToneFeedback('');
+  setButtonDirty(voiceSaveBtn, false);
+  setButtonDirty(voiceRulesSaveBtn, false);
+  setButtonDirty(postExamplesSaveBtn, false);
+  setButtonDirty(replyExamplesSaveBtn, false);
+  setButtonDirty(saveToneBtn, false);
+  updateAiSetupBanner();
 }
 
 function importedLlmNumber(value, min, max) {
@@ -2099,6 +2201,15 @@ function applySettingsState() {
   settingsToggle.setAttribute('aria-expanded', String(settingsOpen));
 }
 
+function updateAiSetupBanner() {
+  if (!aiSetupBanner) return;
+  const provider = resolveLlmProvider(llmSettings.provider) || resolveLlmProvider('local');
+  const needsModel = !llmSettings.model;
+  const needsKey = provider.requiresKey && !getLlmApiKey(llmSettings);
+  const needsSetup = needsModel || needsKey;
+  aiSetupBanner.hidden = !needsSetup || setupBannerDismissed;
+}
+
 // --- LLM connection check ---
 let currentLlmState = 'checking';
 
@@ -2110,6 +2221,7 @@ function setLlmStatusUi(dotClass, labelText, state) {
 
 async function checkLlmStatus() {
   setLlmStatusUi('', 'Checking…', 'checking');
+  updateAiSetupBanner();
 
   // Answer the two local cases without a request, then let the service worker
   // report the network state so the popup cannot disagree with Magic Reply.
@@ -2162,6 +2274,12 @@ async function focusLlmSetup() {
 }
 
 llmStatusBtn?.addEventListener('click', focusLlmSetup);
+setupAiBtn?.addEventListener('click', focusLlmSetup);
+dismissSetupBannerBtn?.addEventListener('click', async () => {
+  setupBannerDismissed = true;
+  if (aiSetupBanner) aiSetupBanner.hidden = true;
+  await saveFlag(SETUP_BANNER_DISMISSED_KEY, true);
+});
 
 // --- Event listeners ---
 masterToggle.addEventListener('change', async () => {
@@ -2210,7 +2328,11 @@ feedRulesToggle.addEventListener('change', async () => {
 
 feedRuleAddBtn.addEventListener('click', addFeedRule);
 
+feedRuleAction.addEventListener('change', updateFeedRulePreview);
+feedRuleMetric.addEventListener('change', updateFeedRulePreview);
 feedRuleOp.addEventListener('change', updateFeedRuleRangeUI);
+feedRuleThreshold.addEventListener('input', updateFeedRulePreview);
+feedRuleThresholdMax.addEventListener('input', updateFeedRulePreview);
 
 feedRuleThreshold.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') feedRuleAddBtn.click();
@@ -2334,15 +2456,16 @@ settingsToggle.addEventListener('click', async () => {
   await saveFlag(SETTINGS_OPEN_KEY, settingsOpen);
 });
 
-saveGlowColorBtn.addEventListener('click', async () => {
+glowColorInput.addEventListener('change', async () => {
   const value = glowColorInput.value;
   if (!isValidHexColor(value)) {
-    flashSaveFeedback(saveGlowColorBtn, 'Invalid color');
+    if (glowColorStatus) glowColorStatus.textContent = 'Invalid color';
     return;
   }
   if (await saveFlag(GLOW_KEY, value)) {
     glowColor = value;
-    flashSaveFeedback(saveGlowColorBtn, 'Saved ✓');
+    if (glowColorStatus) glowColorStatus.textContent = 'Saved ✓';
+    showToast('Highlight color updated');
   }
 });
 
@@ -2350,6 +2473,23 @@ saveLlmBtn.addEventListener('click', saveLlmSettings);
 llmFetchModelsBtn.addEventListener('click', fetchLlmModels);
 llmProviderSelect.addEventListener('change', handleLlmProviderChange);
 llmKeyToggleBtn.addEventListener('click', toggleLlmKeyVisibility);
+llmModelSelect.addEventListener('change', () => {
+  if (!llmModelSelect.value) return;
+  llmModelInput.value = llmModelSelect.value;
+  setLlmFeedback('');
+  setButtonDirty(saveLlmBtn, true);
+});
+for (const el of [
+  llmUrlInput,
+  llmApiKeyInput,
+  llmModelInput,
+  llmTemperatureInput,
+  llmMaxTokensInput,
+  llmTimeoutInput,
+]) {
+  el.addEventListener('input', () => setButtonDirty(saveLlmBtn, true));
+}
+llmDisableThinking.addEventListener('change', () => setButtonDirty(saveLlmBtn, true));
 
 toneSelect.addEventListener('change', () => {
   currentToneId = toneSelect.value;
@@ -2390,6 +2530,7 @@ saveToneBtn.addEventListener('click', async () => {
     tonePrompts[tone.id] = value;
     tonePromptInput.value = value;
     setToneFeedback('');
+    setButtonDirty(saveToneBtn, false);
     flashSaveFeedback(saveToneBtn, 'Saved ✓');
   }
 });
@@ -2400,10 +2541,15 @@ restoreToneBtn.addEventListener('click', async () => {
   if (await saveFlag(TONE_PROMPT_PREFIX + tone.id, tone.direction)) {
     tonePrompts[tone.id] = tone.direction;
     setToneFeedback('');
+    setButtonDirty(saveToneBtn, false);
     flashSaveFeedback(restoreToneBtn, 'Restored ✓');
   }
 });
 
+tonePromptInput.addEventListener('input', () => {
+  setToneFeedback('');
+  setButtonDirty(saveToneBtn, true);
+});
 toneVisibleToggle.addEventListener('change', () => setToneVisibility(toneVisibleToggle.checked));
 deleteToneBtn.addEventListener('click', deleteCurrentTone);
 customToneAddBtn.addEventListener('click', addCustomTone);
@@ -2411,11 +2557,13 @@ customToneAddBtn.addEventListener('click', addCustomTone);
 voiceSaveBtn.addEventListener('click', saveVoice);
 voiceRestoreBtn.addEventListener('click', restoreVoice);
 voiceGenerateBtn.addEventListener('click', generateVoiceFromSamples);
-voicePersonaInput.addEventListener('input', () => setVoiceFeedback(''));
-voiceCasingSelect.addEventListener('change', () => setVoiceFeedback(''));
-voiceEmojiSelect.addEventListener('change', () => setVoiceFeedback(''));
-voiceHashtagSelect.addEventListener('change', () => setVoiceFeedback(''));
-voiceExclamationSelect.addEventListener('change', () => setVoiceFeedback(''));
+voicePersonaInput.addEventListener('input', () => {
+  setVoiceFeedback('');
+  setButtonDirty(voiceSaveBtn, true);
+});
+for (const selectEl of [voiceCasingSelect, voiceEmojiSelect, voiceHashtagSelect, voiceExclamationSelect]) {
+  selectEl.addEventListener('change', saveVoiceStyleOnly);
+}
 
 favoriteEmojiAddBtn.addEventListener('click', addFavoriteEmojis);
 favoriteEmojiInput.addEventListener('keydown', (e) => {
@@ -2427,13 +2575,21 @@ voiceRulesSaveBtn.addEventListener('click', saveRules);
 voiceRulesRestoreBtn.addEventListener('click', restoreRules);
 voiceRulesImportBtn.addEventListener('click', () => voiceRulesImportInput.click());
 voiceRulesImportInput.addEventListener('change', handleRulesImportFile);
-voiceRulesInput.addEventListener('input', () => setRulesFeedback(''));
-voiceRulesEnabled.addEventListener('change', () => setRulesFeedback(''));
+voiceRulesInput.addEventListener('input', () => {
+  setRulesFeedback('');
+  setButtonDirty(voiceRulesSaveBtn, true);
+});
+voiceRulesEnabled.addEventListener('change', () => {
+  setRulesFeedback('');
+  setButtonDirty(voiceRulesSaveBtn, true);
+});
 
 postExamplesSaveBtn.addEventListener('click', savePostExamples);
 postExamplesRestoreBtn.addEventListener('click', restorePostExamples);
+postExamplesInput.addEventListener('input', () => setButtonDirty(postExamplesSaveBtn, true));
 replyExamplesSaveBtn.addEventListener('click', saveReplyExamples);
 replyExamplesRestoreBtn.addEventListener('click', restoreReplyExamples);
+replyExamplesInput.addEventListener('input', () => setButtonDirty(replyExamplesSaveBtn, true));
 
 examplesTabPost.addEventListener('click', () => switchExamplesTab('post'));
 examplesTabReply.addEventListener('click', () => switchExamplesTab('reply'));

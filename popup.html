@@ -658,6 +658,124 @@
       cursor: not-allowed;
     }
 
+    .btn-secondary-save {
+      width: 100%;
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 255, 65, 0.45);
+      background: #141a18;
+      color: #00ff41;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn-secondary-save:hover {
+      background: rgba(0, 255, 65, 0.14);
+      border-color: #00ff41;
+    }
+
+    .btn-secondary-save:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-dirty {
+      background: #00ff41 !important;
+      border-color: #00ff41 !important;
+      color: #111318 !important;
+    }
+
+    .btn-dirty:hover {
+      background: #00cc34 !important;
+    }
+
+    .rule-preview {
+      font-size: 11px;
+      color: #c7cbd4;
+      background: #1a1d23;
+      border: 1px solid #2a2d35;
+      border-radius: 6px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+      line-height: 1.35;
+    }
+
+    .rule-preview[hidden] {
+      display: none;
+    }
+
+    .setup-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding: 10px;
+      border: 1px solid rgba(0, 255, 65, 0.3);
+      background: #131c17;
+      border-radius: 8px;
+      color: #d8e8dc;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .setup-banner[hidden] {
+      display: none;
+    }
+
+    .setup-banner .setup-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .setup-banner .btn-outline {
+      width: auto;
+      margin: 0;
+      padding: 6px 10px;
+      font-size: 11px;
+      flex-shrink: 0;
+      border-color: rgba(0, 255, 65, 0.45);
+      color: #00ff41;
+    }
+
+    .setup-banner .setup-dismiss {
+      background: none;
+      border: none;
+      color: #8a8f9a;
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 2px;
+      cursor: pointer;
+    }
+
+    .setup-banner .setup-dismiss:hover {
+      color: #e1e3e6;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .color-row input[type="color"] {
+      width: 48px;
+      height: 34px;
+      padding: 2px;
+      border-radius: 6px;
+      border: 1px solid #2a2d35;
+      background: #1a1d23;
+      cursor: pointer;
+    }
+
+    .color-status {
+      font-size: 12px;
+      color: #8a8f9a;
+    }
+
     .section-hint.error {
       color: #ff6b6b;
     }
@@ -846,6 +964,12 @@
     <button class="btn-outline" id="grant-access-btn">Allow access</button>
   </div>
 
+  <div class="setup-banner" id="ai-setup-banner" hidden>
+    <span class="setup-text">Connect an AI provider to unlock Magic Reply and Draft Post.</span>
+    <button class="btn-outline" id="setup-ai-btn" type="button">Set up AI</button>
+    <button class="setup-dismiss" id="dismiss-setup-banner-btn" type="button" title="Dismiss" aria-label="Dismiss AI setup banner">&times;</button>
+  </div>
+
   <div id="controls">
     <section class="keyword-section" id="positive-section">
       <div class="section-header">
@@ -916,7 +1040,7 @@
           <span class="slider"></span>
         </label>
         <div class="section-heading">
-          <div class="section-label feed">Feed Rules</div>
+          <div class="section-label feed">Feed Rules <span id="feed-rules-count"></span></div>
           <div class="section-hint">Highlight or hide posts by account size or engagement.</div>
         </div>
       </div>
@@ -926,13 +1050,14 @@
       </div>
       <div class="input-row">
         <select id="feed-rule-op" aria-label="Rule comparison"></select>
-        <input type="number" id="feed-rule-threshold" min="0" step="1" inputmode="numeric"
-          placeholder="Count" aria-label="Rule threshold" />
+        <input type="text" id="feed-rule-threshold" inputmode="decimal"
+          placeholder="Count (e.g. 1k)" aria-label="Rule threshold" />
       </div>
       <div class="input-row" id="feed-rule-max-row" style="display:none">
-        <input type="number" id="feed-rule-threshold-max" min="0" step="1" inputmode="numeric"
-          placeholder="Maximum" aria-label="Maximum count" />
+        <input type="text" id="feed-rule-threshold-max" inputmode="decimal"
+          placeholder="Max (e.g. 5k)" aria-label="Maximum count" />
       </div>
+      <div class="rule-preview" id="feed-rule-preview" hidden></div>
       <button class="btn-primary" id="feed-rule-add-btn" style="margin-bottom: 8px;">Add Rule</button>
       <div class="section-hint" style="margin-bottom: 8px;">Between includes both numbers. Hide rules override highlights. Posts missing a count are left as-is.</div>
       <ul class="keyword-list" id="feed-rule-list" role="list" aria-label="Feed rules"></ul>
@@ -955,12 +1080,14 @@
           </div>
           <div class="section-hint" id="llm-provider-hint" style="margin-bottom: 10px;"></div>
 
-          <div class="settings-label">API URL:</div>
-          <div class="input-row" style="margin-bottom: 4px;">
-            <input type="text" id="llm-url-input" placeholder="http://localhost:8080"
-              spellcheck="false" autocapitalize="off" inputmode="url" aria-label="AI API URL" />
+          <div id="llm-url-group">
+            <div class="settings-label">API URL:</div>
+            <div class="input-row" style="margin-bottom: 4px;">
+              <input type="text" id="llm-url-input" placeholder="http://localhost:8080"
+                spellcheck="false" autocapitalize="off" inputmode="url" aria-label="AI API URL" />
+            </div>
+            <div class="section-hint" id="llm-url-hint" style="margin-bottom: 10px;"></div>
           </div>
-          <div class="section-hint" id="llm-url-hint" style="margin-bottom: 10px;"></div>
 
           <div class="settings-label" id="llm-key-label">API Key (optional):</div>
           <div class="input-row" style="margin-bottom: 4px;">
@@ -977,39 +1104,44 @@
               spellcheck="false" autocapitalize="off" aria-label="AI model name" />
             <button class="btn-outline" id="llm-fetch-models-btn" title="Load available models from this provider">Fetch Models</button>
           </div>
+          <div class="input-row" id="llm-model-select-row" style="margin-bottom: 4px;" hidden>
+            <select id="llm-model-select" aria-label="Choose fetched model"></select>
+          </div>
           <datalist id="llm-model-list"></datalist>
           <div class="section-hint" id="llm-feedback" role="status" aria-live="polite"></div>
 
-          <div class="settings-label" style="margin-top: 12px;">Generation Tuning:</div>
-          <div class="field-row">
-            <label for="llm-temperature-input">Creativity (0–2)</label>
-            <input type="number" id="llm-temperature-input" min="0" max="2" step="0.1" inputmode="decimal" />
-          </div>
-          <div class="field-row">
-            <label for="llm-max-tokens-input">Max response length (tokens)</label>
-            <input type="number" id="llm-max-tokens-input" min="32" max="4096" step="1" inputmode="numeric" />
-          </div>
-          <div class="field-row">
-            <label for="llm-timeout-input">Timeout (seconds)</label>
-            <input type="number" id="llm-timeout-input" min="5" max="300" step="1" inputmode="numeric" />
-          </div>
+          <details class="voice-advanced" id="llm-advanced-details" style="margin-bottom: 10px;">
+            <summary>Advanced AI tuning</summary>
+            <div class="field-row" style="margin-top: 8px;">
+              <label for="llm-temperature-input">Creativity (0–2)</label>
+              <input type="number" id="llm-temperature-input" min="0" max="2" step="0.1" inputmode="decimal" />
+            </div>
+            <div class="field-row">
+              <label for="llm-max-tokens-input">Max response length (tokens)</label>
+              <input type="number" id="llm-max-tokens-input" min="32" max="4096" step="1" inputmode="numeric" />
+            </div>
+            <div class="field-row">
+              <label for="llm-timeout-input">Timeout (seconds)</label>
+              <input type="number" id="llm-timeout-input" min="5" max="300" step="1" inputmode="numeric" />
+            </div>
 
-          <div id="llm-thinking-section">
-            <label class="checkbox-row" for="llm-disable-thinking">
-              <input type="checkbox" id="llm-disable-thinking" />
-              <span>Skip internal reasoning</span>
-            </label>
-            <div class="section-hint" style="margin-left: 22px; margin-bottom: 10px;">Faster replies on local reasoning models. Turn off if your server rejects it.</div>
-          </div>
+            <div id="llm-thinking-section">
+              <label class="checkbox-row" for="llm-disable-thinking">
+                <input type="checkbox" id="llm-disable-thinking" />
+                <span>Skip internal reasoning</span>
+              </label>
+              <div class="section-hint" style="margin-left: 22px; margin-bottom: 4px;">Faster replies on local reasoning models. Turn off if your server rejects it.</div>
+            </div>
+          </details>
 
-          <button class="btn-primary" id="llm-save-btn">Save AI Settings</button>
+          <button class="btn-secondary-save" id="llm-save-btn">Save AI Settings</button>
           <hr class="separator" />
         </div>
 
         <div class="settings-label" style="margin-top: 10px;">Highlight Color:</div>
-        <div class="input-row" style="margin-bottom: 4px;">
+        <div class="color-row">
           <input type="color" id="glow-color-input" value="#00ff41" aria-label="Highlight color" />
-          <button id="save-glow-color-btn">Save</button>
+          <span class="color-status" id="glow-color-status">Applies automatically</span>
         </div>
 
         <hr class="separator" />
@@ -1047,7 +1179,7 @@
         <div class="empty-state" id="favorite-emoji-empty" style="padding: 6px 0;">No favorite emojis yet.</div>
 
         <div class="section-hint" id="voice-skill-feedback" role="status" aria-live="polite"></div>
-        <button class="btn-primary" id="voice-save-btn">Save Voice</button>
+        <button class="btn-secondary-save" id="voice-save-btn">Save Voice</button>
         <div class="action-row" style="margin-top: 6px; margin-bottom: 8px;">
           <button class="btn-outline" id="voice-restore-btn">Restore Defaults</button>
         </div>
@@ -1095,7 +1227,7 @@
             <button class="btn-outline" id="voice-rules-import-btn">Import .md/.txt</button>
             <button class="btn-outline" id="voice-rules-restore-btn">Restore Default</button>
           </div>
-          <button class="btn-primary" id="voice-rules-save-btn">Save Rules</button>
+          <button class="btn-secondary-save" id="voice-rules-save-btn">Save Rules</button>
           <input type="file" accept=".md,.txt,text/markdown,text/plain" id="voice-rules-import-input" hidden />
           <div class="section-hint" id="voice-rules-feedback" role="status" aria-live="polite"></div>
         </details>
@@ -1130,7 +1262,7 @@
           <button class="btn-outline" id="restore-tone-btn">Restore Default</button>
           <button class="btn-outline btn-outline-danger" id="delete-tone-btn" hidden>Delete Tone</button>
         </div>
-        <button class="btn-primary" id="save-tone-btn">Save Tone</button>
+        <button class="btn-secondary-save" id="save-tone-btn">Save Tone</button>
         <div class="section-hint" id="tone-feedback" role="status" aria-live="polite"></div>
 
         <div class="settings-label" style="margin-top: 14px;">Add a Tone:</div>

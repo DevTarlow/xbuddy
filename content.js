@@ -1211,7 +1211,31 @@ function openToneMenu(wrapper, dialog, trigger) {
   }, 0);
 
   toneMenuKeyHandler = (e) => {
-    if (e.key === 'Escape') closeToneMenu();
+    if (e.key === 'Escape') {
+      closeToneMenu();
+      trigger.focus();
+      return;
+    }
+
+    const items = Array.from(menu.querySelectorAll('.magic-reply-dropdown-item:not(:disabled)'));
+    if (items.length === 0) return;
+
+    const currentIndex = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = currentIndex >= 0 ? (currentIndex + 1) % items.length : 0;
+      items[next].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prev = currentIndex >= 0 ? (currentIndex - 1 + items.length) % items.length : items.length - 1;
+      items[prev].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1].focus();
+    }
   };
   document.addEventListener('keydown', toneMenuKeyHandler);
 }
@@ -1268,6 +1292,8 @@ const DRAFT_ACTIONS = [
 
 function createToneMenu(dialog, trigger) {
   const rect = trigger.getBoundingClientRect();
+  const textarea = dialog.querySelector('div[contenteditable="true"]');
+  const hasDraft = Boolean(textarea && readComposerText(textarea));
 
   const menu = document.createElement('div');
   menu.className = 'magic-reply-dropdown open';
@@ -1282,13 +1308,24 @@ function createToneMenu(dialog, trigger) {
     item.type = 'button';
     item.className = 'magic-reply-dropdown-item';
     item.textContent = action.label;
-    item.title = action.title;
     item.setAttribute('role', 'menuitem');
-    item.addEventListener('click', (e) => {
-      e.stopPropagation();
-      closeToneMenu();
-      handleDraftActionClick(trigger, dialog, action.id);
-    });
+
+    if (!hasDraft) {
+      item.disabled = true;
+      item.setAttribute('aria-disabled', 'true');
+      item.title = 'Type a reply in the box first';
+      const note = document.createElement('span');
+      note.className = 'magic-reply-dropdown-note';
+      note.textContent = 'Type a draft first';
+      item.appendChild(note);
+    } else {
+      item.title = action.title;
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeToneMenu();
+        handleDraftActionClick(trigger, dialog, action.id);
+      });
+    }
     menu.appendChild(item);
   }
 
@@ -1457,12 +1494,13 @@ async function handleMagicReplyClick(btn, dialog, toneId) {
       throw new Error('Reply box not found');
     }
 
+    const previousText = textarea ? readComposerText(textarea) : '';
     const filled = await insertTextIntoComposer(textarea, reply);
     if (!filled) {
       throw new Error('Could not fill reply box');
     }
 
-    showNudgeBar(dialog, { mode: 'reply', toneId: tone.id, sourceText: postText });
+    showNudgeBar(dialog, { mode: 'reply', toneId: tone.id, sourceText: postText, previousText });
 
     // 5. Done — reset button after delay
     btn.textContent = '✨ Reply Injected ✓';
@@ -1554,6 +1592,7 @@ async function handleDraftActionClick(btn, dialog, actionId) {
         toneId: null,
         sourceText: postText,
         rewriteDraft: draft,
+        previousText: draft,
       });
     }
 
@@ -1637,7 +1676,7 @@ async function handleDraftPostClick(btn, container) {
       showPageToast(`Draft is ${characters} characters — check the counter before posting`, 'info');
     }
 
-    showNudgeBar(container, { mode: 'post', sourceText: note });
+    showNudgeBar(container, { mode: 'post', sourceText: note, previousText: note });
 
     btn.textContent = '✨ Drafted ✓';
     scheduleReset(btn, originalText, 2000);
@@ -1742,6 +1781,20 @@ function showNudgeBar(container, state) {
     bar.appendChild(pill);
   }
 
+  const undoBtn = document.createElement('button');
+  undoBtn.type = 'button';
+  undoBtn.className = 'xb-nudge-pill';
+  undoBtn.dataset.nudge = 'undo';
+  undoBtn.textContent = '↩ Undo';
+  undoBtn.title = 'Restore the text from before this draft';
+  undoBtn.hidden = !state.previousText;
+  undoBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    handleNudgeUndo();
+  });
+  bar.appendChild(undoBtn);
+  bar._undoBtn = undoBtn;
+
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'xb-nudge-close';
@@ -1801,6 +1854,33 @@ function showNudgeBar(container, state) {
   }, NUDGE_DISMISS_MS);
 }
 
+async function handleNudgeUndo() {
+  const bar = nudgeBar;
+  if (!bar || bar._busy || !enabled) return;
+
+  const state = bar._state;
+  const container = bar._container;
+  if (!state?.previousText || !container) return;
+
+  const textarea = container.querySelector('div[contenteditable="true"]');
+  if (!textarea) {
+    removeNudgeBar();
+    return;
+  }
+
+  setNudgeBusy(bar, true, 'undo');
+  try {
+    const restored = await insertTextIntoComposer(textarea, state.previousText);
+    if (!restored) throw new Error('Could not restore previous text');
+    removeNudgeBar();
+    showPageToast('Restored previous text', 'info');
+  } catch (err) {
+    console.warn('[X Buddy] Undo error:', err);
+    showPageToast(err.message || 'Could not restore previous text', 'error');
+    if (nudgeBar === bar) setNudgeBusy(bar, false);
+  }
+}
+
 async function handleNudgeClick(nudgeId) {
   const bar = nudgeBar;
   if (!bar || bar._busy || !enabled) return;
@@ -1815,6 +1895,7 @@ async function handleNudgeClick(nudgeId) {
     return;
   }
 
+  const previousText = readComposerText(textarea);
   setNudgeBusy(bar, true, nudgeId);
 
   try {
@@ -1837,6 +1918,11 @@ async function handleNudgeClick(nudgeId) {
 
     const filled = await insertTextIntoComposer(current, text);
     if (!filled) throw new Error('Could not fill the composer');
+
+    if (previousText) {
+      state.previousText = previousText;
+      if (bar._undoBtn) bar._undoBtn.hidden = false;
+    }
 
     if (state.mode === 'post') {
       const characters = countPostCharacters(text);

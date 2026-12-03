@@ -124,6 +124,8 @@ const EXPORTS = [
   'parseGeneratedVoice',
   'countPostCharacters',
   'classifyComposerSurface',
+  'parseFeedRuleCount',
+  'formatFeedRule',
 ];
 
 vm.runInContext(`${source}\nglobalThis.__xb = { ${EXPORTS.join(', ')} };`, context);
@@ -1466,4 +1468,18 @@ test('the export carries provider settings but never API keys', () => {
   assert.equal('apiKey' in exported, false);
   assert.equal('apiKeys' in exported, false);
   assert.equal(JSON.stringify(exported).includes('sk-ant-secret'), false);
+});
+
+test('parseFeedRuleCount accepts whole numbers, commas, and K/M/B shorthand', () => {
+  assert.equal(S.parseFeedRuleCount('0'), 0);
+  assert.equal(S.parseFeedRuleCount('1,500'), 1500);
+  assert.equal(S.parseFeedRuleCount('1k'), 1000);
+  assert.equal(S.parseFeedRuleCount('2.5K'), 2500);
+  assert.equal(S.parseFeedRuleCount('1.2m'), 1200000);
+  assert.equal(S.parseFeedRuleCount('1B'), 1000000000);
+  assert.equal(S.parseFeedRuleCount(''), null);
+  assert.equal(S.parseFeedRuleCount('1.5'), null);
+  assert.equal(S.parseFeedRuleCount('-10'), null);
+  assert.equal(S.parseFeedRuleCount('2b'), null);
+  assert.equal(S.parseFeedRuleCount('abc'), null);
 });

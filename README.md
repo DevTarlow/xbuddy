@@ -25,7 +25,7 @@
 - **Backup.** Export keywords, toggles, glow color, feed rules, reply length, persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings to a JSON file, and import them on another browser.
 - **Right-click capture.** Select a word or hashtag on X and add it to either list from the context menu, with a toast confirming the add.
 - **Your voice.** A short Persona plus style toggles (casing, emojis, hashtags, exclamation marks) is added to Magic Reply, Rewrite my draft, and every drafted post. Correct my draft is the exception: it uses a fixed correction prompt so it cannot restyle your text. The built-in starter is generic and human: short replies, one specific detail, warm and honest, and no hashtags, em dashes, corporate buzzwords, or AI filler. It does not assume a niche or invent details about you. Post and Reply Examples are optional style references sent as few-shot turns and start empty, so a fresh install never reuses someone else's sample posts. **Generate Voice from My Tweets** fills your Persona and toggles from your own writing. **Favorite Emojis** saves the emojis you use most, so a generated reply or post can use one when the context fits, without forcing one into every draft. An optional Advanced rules block adds anti-slop guidance; dashes, Markdown, and (when off) hashtags are cleaned in code.
-- **Magic Reply with tones.** Open a reply, pick a tone (Generic, Agree, Connect, Disagree, Funny, Informative, Share Tip, Encourage, or Curious), and your model writes a draft straight into the composer. Each tone is a short instruction layered on your Persona and rules. Already typed something? Choose **Rewrite my draft** to polish it in your voice, or **Correct my draft** to fix spelling and grammar without changing your wording. Add your own tones, hide ones you do not use, and steer a draft with **Retry**, **Shorter**, **More casual**, or **Ask a question** after it lands. A Reply Length slider keeps drafts short, lets them run longer, or hands the length choice to the model. You can edit the draft before posting; the nudge pills close when you start typing, so a pill will not overwrite your edit.
+- **Magic Reply with tones.** Open a reply, pick a tone (Generic, Agree, Connect, Disagree, Funny, Informative, Share Tip, Encourage, or Curious), and your model writes a draft straight into the composer. Already typed something? Choose **Rewrite my draft** to polish it in your voice, or **Correct my draft** to fix spelling and grammar without changing your wording (both are dimmed when the box is empty). Add your own tones, hide ones you do not use, and steer a draft with **Retry**, **Shorter**, **More casual**, **Ask a question**, or **↩ Undo** after it lands. A Reply Length slider keeps drafts short, lets them run longer, or hands the length choice to the model. You can edit the draft before posting; the nudge pills close when you start typing, so a pill will not overwrite your edit.
 - **Draft Post.** In the home or profile compose box, or the compose window, type a rough idea and click **✨ Draft Post**. Your model rewrites it into one post in your voice. Edit it, then post; it never posts for you.
 - **Your LLM, your choice.** Pick OpenAI, Anthropic, Google Gemini, xAI, DeepSeek, Mistral, Groq, OpenRouter, Together AI, Fireworks AI, any other OpenAI-compatible endpoint, or a server on this machine. Paste your own API key, fetch the model list, and tune temperature, max reply tokens, timeout, and thinking.
 - **Keys stay local.** No accounts and no tracking. API keys live in Chrome's local storage, are never exported, and are sent only to the provider you pick. Choose **Local** and your keywords, posts, and reply notes never leave this machine; with a hosted provider, they go to that provider's API.
@@ -97,7 +97,7 @@ When a list has items, it shows its own filter box, five-item pages, and a **Cle
 1. Click the X Buddy icon
 2. Under **Feed Rules**, choose **Hide** or **Highlight**
 3. Pick a count: **Followers**, **Following**, **Comments**, **Likes**, or **Reposts**
-4. Choose **fewer than**, **more than**, or **between**. For **between**, enter a **Minimum** and a **Maximum**.
+4. Choose **fewer than**, **more than**, or **between**. Type a whole number or shorthand such as `1k` or `2.5m` (for **between**, enter a **Min** and a **Max**). A live preview shows the exact rule
 5. Click **Add Rule**
 
 Rules apply as you scroll and to posts already on the page. Add up to 20. A hide rule wins over a highlight rule, and rules are independent of the keyword lists: the Feed Rules toggle and the master toggle turn them off without deleting them.
@@ -122,7 +122,7 @@ The toggle next to the X Buddy title is the master switch. Turning it off remove
 
 1. Click the X Buddy icon
 2. Expand **Settings**
-3. Choose a color, then click **Save**
+3. Choose a color under **Highlight Color** (it saves automatically)
 
 Matching posts use the new color immediately, and the choice survives reloads.
 
@@ -144,11 +144,11 @@ Right-clicking a hashtag selects it for you. A leading `#` is stripped, so addin
 
 ### Choose your AI provider
 
-1. Click the X Buddy icon and expand **Settings** (or click the status pill in the top-right header)
-2. Pick a provider under **AI Provider**. The API URL fills in for you; **Local** and **OpenAI-compatible (custom)** keep it editable
+1. Click the X Buddy icon and expand **Settings** (or click **Set up AI** / the status pill in the top-right header)
+2. Pick a provider under **AI Provider**. **Local** and **OpenAI-compatible (custom)** let you edit the API URL; hosted providers handle the URL automatically
 3. Paste your API key. Hosted providers require one; a local server usually does not
-4. Click **Fetch Models** and choose a model (the first one is filled in when the field is empty), or type the model name yourself
-5. Adjust **Creativity (0–2)**, **Max response length (tokens)**, and **Timeout (seconds)**. **Skip internal reasoning** only appears for the local provider
+4. Click **Fetch Models** and pick from the dropdown list (the first one is filled in when the field is empty), or type the model name yourself
+5. Optionally open **Advanced AI tuning** to adjust **Creativity (0–2)**, **Max response length (tokens)**, **Timeout (seconds)**, and **Skip internal reasoning** (local only)
 6. Click **Save AI Settings**
 
 The status pill next to the title shows whether the saved provider and model are ready: **Ready**, **Needs API key**, **Needs model**, **Invalid key**, or **Can't connect**. Clicking it jumps straight to AI setup. Magic Reply and Draft Post use the saved settings immediately; you do not need to reload the extension or x.com.

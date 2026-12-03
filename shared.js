@@ -390,6 +390,29 @@ function normalizeRuleCount(raw) {
   );
 }
 
+// Parse user-entered feed-rule thresholds, accepting commas and K/M/B suffixes
+// (for example "1,000", "1k", "2.5K", "1m").
+function parseFeedRuleCount(raw) {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw < 0 || !Number.isInteger(raw)) return null;
+    return raw <= FEED_RULE_LIMITS.thresholdMax ? raw : null;
+  }
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().replace(/,/g, '').replace(/\s+/g, '');
+  if (!normalized) return null;
+  const match = normalized.match(/^(\d+(?:\.\d+)?)([KMB])?$/i);
+  if (!match) return null;
+
+  const base = Number(match[1]);
+  if (!Number.isFinite(base)) return null;
+  const suffix = (match[2] || '').toUpperCase();
+  const multiplier = suffix === 'K' ? 1e3 : suffix === 'M' ? 1e6 : suffix === 'B' ? 1e9 : 1;
+  const value = Math.round(base * multiplier);
+  if (!suffix && !Number.isInteger(base)) return null;
+  if (value < FEED_RULE_LIMITS.thresholdMin || value > FEED_RULE_LIMITS.thresholdMax) return null;
+  return value;
+}
+
 function normalizeFeedRule(raw) {
   if (!raw || typeof raw !== 'object') return null;
 
