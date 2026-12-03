@@ -493,6 +493,76 @@
       color: #ff4444;
     }
 
+    .btn-confirm-armed {
+      background: #5a1a1a !important;
+      border-color: #ff4646 !important;
+      color: #fff !important;
+    }
+
+    .main-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding: 4px;
+      background: #1a1d23;
+      border: 1px solid #2a2d35;
+      border-radius: 8px;
+    }
+
+    .main-tab-btn {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: #8a8f9a;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .main-tab-btn:hover {
+      color: #e1e3e6;
+    }
+
+    .main-tab-btn[aria-selected="true"] {
+      background: #00ff41;
+      color: #111318;
+      font-weight: 600;
+    }
+
+    .main-tab-panel[hidden] {
+      display: none;
+    }
+
+    .section-header-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .glow-swatch-wrap {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .glow-swatch-wrap input[type="color"] {
+      width: 26px;
+      height: 22px;
+      padding: 1px;
+      border-radius: 5px;
+      border: 1px solid #2a2d35;
+      background: #1a1d23;
+      cursor: pointer;
+    }
+
+    .glow-swatch-status {
+      font-size: 10px;
+      color: #8a8f9a;
+    }
+
     .input-row .btn-outline {
       width: auto;
       margin-top: 0;
@@ -971,222 +1041,167 @@
   </div>
 
   <div id="controls">
-    <section class="keyword-section" id="positive-section">
-      <div class="section-header">
-        <label class="toggle" title="Enable keyword highlighting">
-          <input type="checkbox" id="positive-toggle" checked aria-label="Enable keyword highlighting" />
-          <span class="slider"></span>
-        </label>
-        <div class="section-heading">
-          <div class="section-label positive">Highlight Words</div>
-          <div class="section-hint">Posts matching these words glow on your timeline.</div>
-        </div>
-      </div>
-      <div class="input-row">
-        <input type="text" id="keyword-input" placeholder="Add a word or #hashtag…" />
-        <button id="add-btn">Add</button>
-      </div>
-      <div class="search-wrapper" id="positive-search-wrapper" hidden>
-        <input type="text" class="search-input" id="positive-search" placeholder="Filter highlight words…" />
-        <button class="search-clear" id="positive-search-clear" title="Clear search" aria-label="Clear highlight words search">&times;</button>
-      </div>
-      <ul class="keyword-list" id="keyword-list" role="list" aria-label="Highlight words"></ul>
-      <div class="pagination" id="positive-pagination" style="display:none">
-        <button id="positive-prev-btn" title="Previous page">&larr; Prev</button>
-        <span id="positive-page-info">Page 1 of 1</span>
-        <button id="positive-next-btn" title="Next page">Next &rarr;</button>
-      </div>
-      <div class="empty-state" id="empty-state">No highlight words yet.</div>
-      <button class="btn-outline btn-outline-danger" id="clear-positive-btn" hidden>Clear All</button>
-    </section>
+    <div class="main-tabs" role="tablist" aria-label="X Buddy sections">
+      <button type="button" class="main-tab-btn" id="main-tab-feed" role="tab" aria-selected="true" aria-controls="tab-panel-feed">Feed</button>
+      <button type="button" class="main-tab-btn" id="main-tab-voice" role="tab" aria-selected="false" aria-controls="tab-panel-voice" tabindex="-1">Voice &amp; AI</button>
+      <button type="button" class="main-tab-btn" id="main-tab-setup" role="tab" aria-selected="false" aria-controls="tab-panel-setup" tabindex="-1">Setup</button>
+    </div>
 
-    <hr class="separator" />
-
-    <section class="keyword-section" id="negative-section">
-      <div class="section-header">
-        <label class="toggle" title="Enable muted words filter">
-          <input type="checkbox" id="negative-toggle" checked aria-label="Enable muted words filter" />
-          <span class="slider"></span>
-        </label>
-        <div class="section-heading">
-          <div class="section-label negative">Muted Words</div>
-          <div class="section-hint">Posts matching these words are hidden from your feed.</div>
-        </div>
-      </div>
-      <div class="input-row">
-        <input type="text" id="negative-keyword-input" placeholder="Add a word to hide…" />
-        <button id="negative-add-btn">Add</button>
-      </div>
-      <div class="search-wrapper" id="negative-search-wrapper" hidden>
-        <input type="text" class="search-input" id="negative-search" placeholder="Filter muted words…" />
-        <button class="search-clear" id="negative-search-clear" title="Clear search" aria-label="Clear muted words search">&times;</button>
-      </div>
-      <ul class="keyword-list" id="negative-keyword-list" role="list" aria-label="Muted words"></ul>
-      <div class="pagination" id="negative-pagination" style="display:none">
-        <button id="negative-prev-btn" title="Previous page">&larr; Prev</button>
-        <span id="negative-page-info">Page 1 of 1</span>
-        <button id="negative-next-btn" title="Next page">Next &rarr;</button>
-      </div>
-      <div class="empty-state" id="negative-empty-state">No muted words yet.</div>
-      <button class="btn-outline btn-outline-danger" id="clear-negative-btn" hidden>Clear All</button>
-    </section>
-
-    <hr class="separator" />
-
-    <section class="keyword-section" id="feed-rules-section">
-      <div class="section-header">
-        <label class="toggle" title="Enable feed rules">
-          <input type="checkbox" id="feed-rules-toggle" checked aria-label="Enable feed rules" />
-          <span class="slider"></span>
-        </label>
-        <div class="section-heading">
-          <div class="section-label feed">Feed Rules <span id="feed-rules-count"></span></div>
-          <div class="section-hint">Highlight or hide posts by account size or engagement.</div>
-        </div>
-      </div>
-      <div class="input-row">
-        <select id="feed-rule-action" aria-label="Rule action"></select>
-        <select id="feed-rule-metric" aria-label="Rule metric"></select>
-      </div>
-      <div class="input-row">
-        <select id="feed-rule-op" aria-label="Rule comparison"></select>
-        <input type="text" id="feed-rule-threshold" inputmode="decimal"
-          placeholder="Count (e.g. 1k)" aria-label="Rule threshold" />
-      </div>
-      <div class="input-row" id="feed-rule-max-row" style="display:none">
-        <input type="text" id="feed-rule-threshold-max" inputmode="decimal"
-          placeholder="Max (e.g. 5k)" aria-label="Maximum count" />
-      </div>
-      <div class="rule-preview" id="feed-rule-preview" hidden></div>
-      <button class="btn-primary" id="feed-rule-add-btn" style="margin-bottom: 8px;">Add Rule</button>
-      <div class="section-hint" style="margin-bottom: 8px;">Between includes both numbers. Hide rules override highlights. Posts missing a count are left as-is.</div>
-      <ul class="keyword-list" id="feed-rule-list" role="list" aria-label="Feed rules"></ul>
-      <div class="empty-state" id="feed-rule-empty-state">No feed rules yet.</div>
-      <button class="btn-outline btn-outline-danger" id="clear-feed-rules-btn" hidden>Clear All</button>
-    </section>
-
-    <hr class="separator" />
-
-    <div class="collapsible">
-      <button class="collapsible-header" id="settings-toggle" aria-expanded="false">
-        <span>Settings</span>
-        <span class="collapsible-arrow" id="settings-arrow">▶</span>
-      </button>
-      <div class="collapsible-body collapsed" id="settings-body">
-        <div class="settings-subsection" id="llm-settings-section">
-          <div class="settings-label" style="margin-top: 10px;">AI Provider:</div>
-          <div class="input-row" style="margin-bottom: 4px;">
-            <select id="llm-provider-select" aria-label="AI provider"></select>
+    <div class="main-tab-panel" id="tab-panel-feed" role="tabpanel" aria-labelledby="main-tab-feed">
+      <section class="keyword-section" id="positive-section">
+        <div class="section-header">
+          <label class="toggle" title="Enable keyword highlighting">
+            <input type="checkbox" id="positive-toggle" checked aria-label="Enable keyword highlighting" />
+            <span class="slider"></span>
+          </label>
+          <div class="section-heading section-header-main">
+            <div class="section-label positive">Highlight Words</div>
+            <div class="section-hint">Posts matching these words glow on your timeline.</div>
           </div>
-          <div class="section-hint" id="llm-provider-hint" style="margin-bottom: 10px;"></div>
-
-          <div id="llm-url-group">
-            <div class="settings-label">API URL:</div>
-            <div class="input-row" style="margin-bottom: 4px;">
-              <input type="text" id="llm-url-input" placeholder="http://localhost:8080"
-                spellcheck="false" autocapitalize="off" inputmode="url" aria-label="AI API URL" />
-            </div>
-            <div class="section-hint" id="llm-url-hint" style="margin-bottom: 10px;"></div>
-          </div>
-
-          <div class="settings-label" id="llm-key-label">API Key (optional):</div>
-          <div class="input-row" style="margin-bottom: 4px;">
-            <input type="password" id="llm-api-key-input" placeholder="Only if your server requires one"
-              autocomplete="off" spellcheck="false" aria-label="AI API key" />
-            <button class="btn-outline" id="llm-key-toggle-btn" type="button" aria-label="Show API key">Show</button>
-          </div>
-          <div class="section-hint" id="llm-key-status" style="margin-bottom: 4px;"></div>
-          <div class="section-hint" style="margin-bottom: 10px;">Stored privately in this browser and never included in backups.</div>
-
-          <div class="settings-label">Model:</div>
-          <div class="input-row" style="margin-bottom: 4px;">
-            <input type="text" id="llm-model-input" list="llm-model-list" placeholder="Fetch models or type a name"
-              spellcheck="false" autocapitalize="off" aria-label="AI model name" />
-            <button class="btn-outline" id="llm-fetch-models-btn" title="Load available models from this provider">Fetch Models</button>
-          </div>
-          <div class="input-row" id="llm-model-select-row" style="margin-bottom: 4px;" hidden>
-            <select id="llm-model-select" aria-label="Choose fetched model"></select>
-          </div>
-          <datalist id="llm-model-list"></datalist>
-          <div class="section-hint" id="llm-feedback" role="status" aria-live="polite"></div>
-
-          <details class="voice-advanced" id="llm-advanced-details" style="margin-bottom: 10px;">
-            <summary>Advanced AI tuning</summary>
-            <div class="field-row" style="margin-top: 8px;">
-              <label for="llm-temperature-input">Creativity (0–2)</label>
-              <input type="number" id="llm-temperature-input" min="0" max="2" step="0.1" inputmode="decimal" />
-            </div>
-            <div class="field-row">
-              <label for="llm-max-tokens-input">Max response length (tokens)</label>
-              <input type="number" id="llm-max-tokens-input" min="32" max="4096" step="1" inputmode="numeric" />
-            </div>
-            <div class="field-row">
-              <label for="llm-timeout-input">Timeout (seconds)</label>
-              <input type="number" id="llm-timeout-input" min="5" max="300" step="1" inputmode="numeric" />
-            </div>
-
-            <div id="llm-thinking-section">
-              <label class="checkbox-row" for="llm-disable-thinking">
-                <input type="checkbox" id="llm-disable-thinking" />
-                <span>Skip internal reasoning</span>
-              </label>
-              <div class="section-hint" style="margin-left: 22px; margin-bottom: 4px;">Faster replies on local reasoning models. Turn off if your server rejects it.</div>
-            </div>
-          </details>
-
-          <button class="btn-secondary-save" id="llm-save-btn">Save AI Settings</button>
-          <hr class="separator" />
-        </div>
-
-        <div class="settings-label" style="margin-top: 10px;">Highlight Color:</div>
-        <div class="color-row">
-          <input type="color" id="glow-color-input" value="#00ff41" aria-label="Highlight color" />
-          <span class="color-status" id="glow-color-status">Applies automatically</span>
-        </div>
-
-        <hr class="separator" />
-
-        <div class="settings-label" style="margin-top: 10px;">Your Writing Voice:</div>
-        <div class="section-hint" style="margin-bottom: 8px;">Describe your tone and background. Used for Magic Reply, Rewrite my draft, and Draft Post (spelling fixes keep your exact wording). Dashes, Markdown, and off hashtags are cleaned automatically.</div>
-        <textarea id="voice-persona-input" rows="4" spellcheck="false" placeholder="Describe who you are and how you write on X…"></textarea>
-        <div class="style-grid">
-          <div class="style-field">
-            <label for="voice-casing-select">Casing</label>
-            <select id="voice-casing-select" aria-label="Casing"></select>
-          </div>
-          <div class="style-field">
-            <label for="voice-emoji-select">Emojis</label>
-            <select id="voice-emoji-select" aria-label="Emojis"></select>
-          </div>
-          <div class="style-field">
-            <label for="voice-hashtag-select">Hashtags</label>
-            <select id="voice-hashtag-select" aria-label="Hashtags"></select>
-          </div>
-          <div class="style-field">
-            <label for="voice-exclamation-select">Exclamation marks</label>
-            <select id="voice-exclamation-select" aria-label="Exclamation marks"></select>
+          <div class="glow-swatch-wrap" title="Choose highlight glow color">
+            <input type="color" id="glow-color-input" value="#00ff41" aria-label="Highlight color" />
+            <span class="glow-swatch-status" id="glow-color-status">Glow</span>
           </div>
         </div>
-        <div class="section-hint" style="margin-bottom: 8px;">When Hashtags is Off, stray #tags are automatically removed.</div>
-
-        <div class="settings-label">Favorite Emojis:</div>
-        <div class="section-hint" style="margin-bottom: 8px;">Emojis you use often. When Emojis is not Off, Magic Reply and Draft Post may use one when it fits; they are never forced. Saved right away.</div>
-        <div class="input-row" style="margin-bottom: 8px;">
-          <input type="text" id="favorite-emoji-input" maxlength="64" placeholder="Paste emojis, like 😂 🚀" aria-label="Favorite emoji" />
-          <button id="favorite-emoji-add-btn">Add</button>
+        <div class="input-row">
+          <input type="text" id="keyword-input" placeholder="Add a word or #hashtag…" />
+          <button id="add-btn">Add</button>
         </div>
-        <div class="emoji-chips" id="favorite-emoji-list" role="list" aria-label="Favorite emojis"></div>
-        <div class="empty-state" id="favorite-emoji-empty" style="padding: 6px 0;">No favorite emojis yet.</div>
-
-        <div class="section-hint" id="voice-skill-feedback" role="status" aria-live="polite"></div>
-        <button class="btn-secondary-save" id="voice-save-btn">Save Voice</button>
-        <div class="action-row" style="margin-top: 6px; margin-bottom: 8px;">
-          <button class="btn-outline" id="voice-restore-btn">Restore Defaults</button>
+        <div class="search-wrapper" id="positive-search-wrapper" hidden>
+          <input type="text" class="search-input" id="positive-search" placeholder="Filter highlight words…" />
+          <button class="search-clear" id="positive-search-clear" title="Clear search" aria-label="Clear highlight words search">&times;</button>
         </div>
+        <ul class="keyword-list" id="keyword-list" role="list" aria-label="Highlight words"></ul>
+        <div class="pagination" id="positive-pagination" style="display:none">
+          <button id="positive-prev-btn" title="Previous page">&larr; Prev</button>
+          <span id="positive-page-info">Page 1 of 1</span>
+          <button id="positive-next-btn" title="Next page">Next &rarr;</button>
+        </div>
+        <div class="empty-state" id="empty-state">No highlight words yet.</div>
+        <button class="btn-outline btn-outline-danger" id="clear-positive-btn" hidden>Clear All</button>
+      </section>
 
-        <hr class="separator" />
+      <hr class="separator" />
 
-        <div class="settings-label">Your Examples:</div>
+      <section class="keyword-section" id="negative-section">
+        <div class="section-header">
+          <label class="toggle" title="Enable muted words filter">
+            <input type="checkbox" id="negative-toggle" checked aria-label="Enable muted words filter" />
+            <span class="slider"></span>
+          </label>
+          <div class="section-heading">
+            <div class="section-label negative">Muted Words</div>
+            <div class="section-hint">Posts matching these words are hidden from your feed.</div>
+          </div>
+        </div>
+        <div class="input-row">
+          <input type="text" id="negative-keyword-input" placeholder="Add a word to hide…" />
+          <button id="negative-add-btn">Add</button>
+        </div>
+        <div class="search-wrapper" id="negative-search-wrapper" hidden>
+          <input type="text" class="search-input" id="negative-search" placeholder="Filter muted words…" />
+          <button class="search-clear" id="negative-search-clear" title="Clear search" aria-label="Clear muted words search">&times;</button>
+        </div>
+        <ul class="keyword-list" id="negative-keyword-list" role="list" aria-label="Muted words"></ul>
+        <div class="pagination" id="negative-pagination" style="display:none">
+          <button id="negative-prev-btn" title="Previous page">&larr; Prev</button>
+          <span id="negative-page-info">Page 1 of 1</span>
+          <button id="negative-next-btn" title="Next page">Next &rarr;</button>
+        </div>
+        <div class="empty-state" id="negative-empty-state">No muted words yet.</div>
+        <button class="btn-outline btn-outline-danger" id="clear-negative-btn" hidden>Clear All</button>
+      </section>
+
+      <hr class="separator" />
+
+      <section class="keyword-section" id="feed-rules-section">
+        <div class="section-header">
+          <label class="toggle" title="Enable feed rules">
+            <input type="checkbox" id="feed-rules-toggle" checked aria-label="Enable feed rules" />
+            <span class="slider"></span>
+          </label>
+          <div class="section-heading">
+            <div class="section-label feed">Feed Rules <span id="feed-rules-count"></span></div>
+            <div class="section-hint">Highlight or hide posts by account size or engagement.</div>
+          </div>
+        </div>
+        <div class="input-row">
+          <select id="feed-rule-action" aria-label="Rule action"></select>
+          <select id="feed-rule-metric" aria-label="Rule metric"></select>
+        </div>
+        <div class="input-row">
+          <select id="feed-rule-op" aria-label="Rule comparison"></select>
+          <input type="text" id="feed-rule-threshold" inputmode="decimal"
+            placeholder="Count (e.g. 1k)" aria-label="Rule threshold" />
+        </div>
+        <div class="input-row" id="feed-rule-max-row" style="display:none">
+          <input type="text" id="feed-rule-threshold-max" inputmode="decimal"
+            placeholder="Max (e.g. 5k)" aria-label="Maximum count" />
+        </div>
+        <div class="rule-preview" id="feed-rule-preview" hidden></div>
+        <button class="btn-primary" id="feed-rule-add-btn" style="margin-bottom: 8px;">Add Rule</button>
+        <div class="section-hint" style="margin-bottom: 8px;">Between includes both numbers. Hide rules override highlights. Posts missing a count are left as-is.</div>
+        <ul class="keyword-list" id="feed-rule-list" role="list" aria-label="Feed rules"></ul>
+        <div class="empty-state" id="feed-rule-empty-state">No feed rules yet.</div>
+        <button class="btn-outline btn-outline-danger" id="clear-feed-rules-btn" hidden>Clear All</button>
+      </section>
+    </div>
+
+    <div class="main-tab-panel" id="tab-panel-voice" role="tabpanel" aria-labelledby="main-tab-voice" hidden>
+      <div class="settings-label">Reply Length:</div>
+      <div class="range-row">
+        <input type="range" id="reply-length-input" min="1" max="6" step="1" value="3" aria-label="Reply length" />
+      </div>
+      <div class="range-scale">
+        <span>Shorter</span>
+        <span>Auto</span>
+      </div>
+      <div class="range-value" id="reply-length-value">Balanced · up to 2 sentences, 25 words max</div>
+      <div class="section-hint" style="margin-bottom: 10px;">Applies to generated replies. Shorter replies feel more human; Auto lets the AI match the post.</div>
+
+      <hr class="separator" />
+
+      <div class="settings-label">Your Writing Voice:</div>
+      <div class="section-hint" style="margin-bottom: 8px;">Describe your tone and background. Used for Magic Reply, Rewrite my draft, and Draft Post (spelling fixes keep your exact wording). Dashes, Markdown, and off hashtags are cleaned automatically.</div>
+      <textarea id="voice-persona-input" rows="4" spellcheck="false" placeholder="Describe who you are and how you write on X…"></textarea>
+      <div class="style-grid">
+        <div class="style-field">
+          <label for="voice-casing-select">Casing</label>
+          <select id="voice-casing-select" aria-label="Casing"></select>
+        </div>
+        <div class="style-field">
+          <label for="voice-emoji-select">Emojis</label>
+          <select id="voice-emoji-select" aria-label="Emojis"></select>
+        </div>
+        <div class="style-field">
+          <label for="voice-hashtag-select">Hashtags</label>
+          <select id="voice-hashtag-select" aria-label="Hashtags"></select>
+        </div>
+        <div class="style-field">
+          <label for="voice-exclamation-select">Exclamation marks</label>
+          <select id="voice-exclamation-select" aria-label="Exclamation marks"></select>
+        </div>
+      </div>
+      <div class="section-hint" style="margin-bottom: 8px;">Style toggles save right away. When Hashtags is Off, stray #tags are automatically removed.</div>
+
+      <div class="settings-label">Favorite Emojis:</div>
+      <div class="section-hint" style="margin-bottom: 8px;">Emojis you use often. When Emojis is not Off, Magic Reply and Draft Post may use one when it fits; they are never forced. Saved right away.</div>
+      <div class="input-row" style="margin-bottom: 8px;">
+        <input type="text" id="favorite-emoji-input" maxlength="64" placeholder="Paste emojis, like 😂 🚀" aria-label="Favorite emoji" />
+        <button id="favorite-emoji-add-btn">Add</button>
+      </div>
+      <div class="emoji-chips" id="favorite-emoji-list" role="list" aria-label="Favorite emojis"></div>
+      <div class="empty-state" id="favorite-emoji-empty" style="padding: 6px 0;">No favorite emojis yet.</div>
+
+      <div class="section-hint" id="voice-skill-feedback" role="status" aria-live="polite"></div>
+      <button class="btn-secondary-save" id="voice-save-btn">Save Voice</button>
+      <div class="action-row" style="margin-top: 6px; margin-bottom: 8px;">
+        <button class="btn-outline" id="voice-restore-btn">Restore Defaults</button>
+      </div>
+
+      <details class="voice-advanced">
+        <summary>Examples &amp; Voice Learning</summary>
+        <div class="settings-label" style="margin-top: 8px;">Your Examples:</div>
         <div class="section-hint" style="margin-bottom: 8px;">Paste a few of your own posts or replies so the AI matches your style (it won't copy their facts). Separate examples with --- on its own line. Up to 6 examples (~2,400 chars) are used.</div>
         <div class="tab-row" role="tablist" aria-label="Voice examples">
           <button class="tab-btn" id="examples-tab-post" role="tab" aria-selected="true" aria-controls="examples-panel-post">Post Examples</button>
@@ -1214,70 +1229,134 @@
         <textarea id="voice-samples-input" rows="4" spellcheck="false" placeholder="Paste 5 to 10 of your posts or replies…"></textarea>
         <button class="btn-outline" id="voice-generate-btn">Generate Voice from My Tweets</button>
         <div class="section-hint" id="voice-generate-feedback" role="status" aria-live="polite"></div>
+      </details>
 
-        <details class="voice-advanced">
-          <summary>Writing Rules (Advanced)</summary>
-          <div class="section-hint" style="margin-bottom: 8px;">Extra guardrails that keep drafts sounding human. Turn off to use only your Writing Voice and style toggles.</div>
-          <label class="checkbox-row" for="voice-rules-enabled">
-            <input type="checkbox" id="voice-rules-enabled" />
-            <span>Avoid AI clichés and filler</span>
-          </label>
-          <textarea id="voice-rules-input" rows="8" spellcheck="false" placeholder="Rules for how the AI writes…"></textarea>
-          <div class="action-row" style="margin-bottom: 8px;">
-            <button class="btn-outline" id="voice-rules-import-btn">Import .md/.txt</button>
-            <button class="btn-outline" id="voice-rules-restore-btn">Restore Default</button>
-          </div>
-          <button class="btn-secondary-save" id="voice-rules-save-btn">Save Rules</button>
-          <input type="file" accept=".md,.txt,text/markdown,text/plain" id="voice-rules-import-input" hidden />
-          <div class="section-hint" id="voice-rules-feedback" role="status" aria-live="polite"></div>
-        </details>
-
-        <hr class="separator" />
-
-        <div class="settings-label">Reply Length:</div>
-        <div class="range-row">
-          <input type="range" id="reply-length-input" min="1" max="6" step="1" value="3" aria-label="Reply length" />
-        </div>
-        <div class="range-scale">
-          <span>Shorter</span>
-          <span>Auto</span>
-        </div>
-        <div class="range-value" id="reply-length-value">Balanced · up to 2 sentences, 25 words max</div>
-        <div class="section-hint" style="margin-bottom: 10px;">Applies to generated replies. Shorter replies feel more human; Auto lets the AI match the post.</div>
-
-        <hr class="separator" />
-
-        <div class="settings-label">Reply Tones:</div>
-        <div class="input-row" style="margin-bottom: 8px;">
-          <select id="tone-select" aria-label="Reply tone"></select>
-        </div>
-        <label class="checkbox-row" for="tone-visible-toggle">
-          <input type="checkbox" id="tone-visible-toggle" />
-          <span>Show in the Magic Reply menu</span>
+      <details class="voice-advanced">
+        <summary>Writing Rules (Advanced)</summary>
+        <div class="section-hint" style="margin-bottom: 8px;">Extra guardrails that keep drafts sounding human. Turn off to use only your Writing Voice and style toggles.</div>
+        <label class="checkbox-row" for="voice-rules-enabled">
+          <input type="checkbox" id="voice-rules-enabled" />
+          <span>Avoid AI clichés and filler</span>
         </label>
-        <div class="settings-label" id="tone-prompt-label">Instructions for "Generic":</div>
-        <textarea id="tone-prompt-input" rows="5" placeholder="How should this tone reply?"></textarea>
-        <div class="section-hint" style="margin-bottom: 6px;">Guides how this tone replies. Reply length is controlled by the slider above.</div>
-        <div class="action-row" style="margin-bottom: 6px;">
-          <button class="btn-outline" id="restore-tone-btn">Restore Default</button>
-          <button class="btn-outline btn-outline-danger" id="delete-tone-btn" hidden>Delete Tone</button>
+        <textarea id="voice-rules-input" rows="8" spellcheck="false" placeholder="Rules for how the AI writes…"></textarea>
+        <div class="action-row" style="margin-bottom: 8px;">
+          <button class="btn-outline" id="voice-rules-import-btn">Import .md/.txt</button>
+          <button class="btn-outline" id="voice-rules-restore-btn">Restore Default</button>
         </div>
-        <button class="btn-secondary-save" id="save-tone-btn">Save Tone</button>
-        <div class="section-hint" id="tone-feedback" role="status" aria-live="polite"></div>
+        <button class="btn-secondary-save" id="voice-rules-save-btn">Save Rules</button>
+        <input type="file" accept=".md,.txt,text/markdown,text/plain" id="voice-rules-import-input" hidden />
+        <div class="section-hint" id="voice-rules-feedback" role="status" aria-live="polite"></div>
+      </details>
 
-        <div class="settings-label" style="margin-top: 14px;">Add a Tone:</div>
-        <div class="input-row" style="margin-bottom: 8px;">
+      <hr class="separator" />
+
+      <div class="settings-label">Reply Tones:</div>
+      <div class="input-row" style="margin-bottom: 8px;">
+        <select id="tone-select" aria-label="Reply tone"></select>
+      </div>
+      <label class="checkbox-row" for="tone-visible-toggle">
+        <input type="checkbox" id="tone-visible-toggle" />
+        <span>Show in the Magic Reply menu</span>
+      </label>
+      <div class="settings-label" id="tone-prompt-label">Instructions for "Generic":</div>
+      <textarea id="tone-prompt-input" rows="5" placeholder="How should this tone reply?"></textarea>
+      <div class="section-hint" style="margin-bottom: 6px;">Guides how this tone replies. Reply length is controlled by the slider above.</div>
+      <div class="action-row" style="margin-bottom: 6px;">
+        <button class="btn-outline" id="restore-tone-btn">Restore Default</button>
+        <button class="btn-outline btn-outline-danger" id="delete-tone-btn" hidden>Delete Tone</button>
+      </div>
+      <button class="btn-secondary-save" id="save-tone-btn">Save Tone</button>
+      <div class="section-hint" id="tone-feedback" role="status" aria-live="polite"></div>
+
+      <details class="voice-advanced">
+        <summary>+ Add a Custom Tone</summary>
+        <div class="input-row" style="margin-top: 8px; margin-bottom: 8px;">
           <input type="text" id="custom-tone-label-input" maxlength="32" placeholder="Tone name (for example Skeptical)" aria-label="Custom tone name" />
         </div>
         <textarea id="custom-tone-direction-input" rows="3" spellcheck="false" placeholder="How should this tone reply?"></textarea>
         <button class="btn-outline" id="custom-tone-add-btn">Add Tone</button>
+      </details>
+    </div>
 
-        <div class="settings-label" style="margin-top: 14px;">Backup &amp; Restore:</div>
-        <div class="section-hint" style="margin-bottom: 8px;">Save all your filters, rules, voice, tones, and AI settings to a JSON file (API keys are never included).</div>
+    <div class="main-tab-panel" id="tab-panel-setup" role="tabpanel" aria-labelledby="main-tab-setup" hidden>
+      <div class="settings-subsection" id="llm-settings-section">
+        <div class="settings-label">AI Provider:</div>
+        <div class="input-row" style="margin-bottom: 4px;">
+          <select id="llm-provider-select" aria-label="AI provider"></select>
+        </div>
+        <div class="section-hint" id="llm-provider-hint" style="margin-bottom: 10px;"></div>
+
+        <div id="llm-url-group">
+          <div class="settings-label">API URL:</div>
+          <div class="input-row" style="margin-bottom: 4px;">
+            <input type="text" id="llm-url-input" placeholder="http://localhost:8080"
+              spellcheck="false" autocapitalize="off" inputmode="url" aria-label="AI API URL" />
+          </div>
+          <div class="section-hint" id="llm-url-hint" style="margin-bottom: 10px;"></div>
+        </div>
+
+        <div class="settings-label" id="llm-key-label">API Key (optional):</div>
+        <div class="input-row" style="margin-bottom: 4px;">
+          <input type="password" id="llm-api-key-input" placeholder="Only if your server requires one"
+            autocomplete="off" spellcheck="false" aria-label="AI API key" />
+          <button class="btn-outline" id="llm-key-toggle-btn" type="button" aria-label="Show API key">Show</button>
+        </div>
+        <div class="section-hint" id="llm-key-status" style="margin-bottom: 4px;"></div>
+        <div class="section-hint" style="margin-bottom: 10px;">Stored privately in this browser and never included in backups.</div>
+
+        <div class="settings-label">Model:</div>
+        <div class="input-row" style="margin-bottom: 4px;">
+          <input type="text" id="llm-model-input" list="llm-model-list" placeholder="Fetch models or type a name"
+            spellcheck="false" autocapitalize="off" aria-label="AI model name" />
+          <button class="btn-outline" id="llm-fetch-models-btn" title="Load available models from this provider">Fetch Models</button>
+        </div>
+        <div class="input-row" id="llm-model-select-row" style="margin-bottom: 4px;" hidden>
+          <select id="llm-model-select" aria-label="Choose fetched model"></select>
+        </div>
+        <datalist id="llm-model-list"></datalist>
+        <div class="section-hint" id="llm-feedback" role="status" aria-live="polite"></div>
+
+        <details class="voice-advanced" id="llm-advanced-details" style="margin-bottom: 10px;">
+          <summary>Advanced AI tuning</summary>
+          <div class="field-row" style="margin-top: 8px;">
+            <label for="llm-temperature-input">Creativity (0–2)</label>
+            <input type="number" id="llm-temperature-input" min="0" max="2" step="0.1" inputmode="decimal" />
+          </div>
+          <div class="field-row">
+            <label for="llm-max-tokens-input">Max response length (tokens)</label>
+            <input type="number" id="llm-max-tokens-input" min="32" max="4096" step="1" inputmode="numeric" />
+          </div>
+          <div class="field-row">
+            <label for="llm-timeout-input">Timeout (seconds)</label>
+            <input type="number" id="llm-timeout-input" min="5" max="300" step="1" inputmode="numeric" />
+          </div>
+
+          <div id="llm-thinking-section">
+            <label class="checkbox-row" for="llm-disable-thinking">
+              <input type="checkbox" id="llm-disable-thinking" />
+              <span>Skip internal reasoning</span>
+            </label>
+            <div class="section-hint" style="margin-left: 22px; margin-bottom: 4px;">Faster replies on local reasoning models. Turn off if your server rejects it.</div>
+          </div>
+        </details>
+
+        <button class="btn-secondary-save" id="llm-save-btn">Save AI Settings</button>
+      </div>
+
+      <hr class="separator" />
+
+      <div class="settings-label">Backup &amp; Restore:</div>
+      <div class="section-hint" style="margin-bottom: 8px;">Save all your filters, rules, voice, tones, and AI settings to a JSON file (API keys are never included).</div>
+      <div class="action-row">
+        <button class="btn-outline" id="export-btn">Export All</button>
+        <button class="btn-outline" id="import-btn">Import</button>
+        <input type="file" accept=".json,application/json" id="import-input" hidden />
+      </div>
+      <div class="rule-preview" id="import-confirm-box" style="margin-top: 8px;" hidden>
+        <div id="import-confirm-text" style="margin-bottom: 6px;">Replace your current settings with this backup?</div>
         <div class="action-row">
-          <button class="btn-outline" id="export-btn">Export All</button>
-          <button class="btn-outline" id="import-btn">Import</button>
-          <input type="file" accept=".json,application/json" id="import-input" hidden />
+          <button type="button" class="btn-outline btn-outline-danger" id="import-confirm-apply-btn">Replace settings</button>
+          <button type="button" class="btn-outline" id="import-confirm-cancel-btn">Cancel</button>
         </div>
       </div>
     </div>

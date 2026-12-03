@@ -82,6 +82,7 @@ let toneMenuCloseHandler = null;
 let toneMenuKeyHandler = null;
 let activeTones = [...TONES];
 let nudgeBar = null;
+let draftPromptEl = null;
 
 // Debug logging toggle — set to true to see what the extension is doing
 const DEBUG = false;
@@ -339,6 +340,7 @@ function disableExtension() {
 
   closeToneMenu();
   removeNudgeBar();
+  removeDraftPrompt();
   document.querySelectorAll('.magic-reply-wrapper, .draft-post-wrapper').forEach((el) => el.remove());
   document.querySelectorAll('.magic-reply-btn, .draft-post-btn').forEach((el) => el.remove());
   document.querySelectorAll(`[${MAGIC_REPLY_ATTR}], [${DRAFT_POST_ATTR}]`).forEach((el) => {
@@ -1097,6 +1099,7 @@ function cleanupStaleComposerActions() {
   }
 
   if (activeWrapper && !activeWrapper.isConnected) closeToneMenu();
+  if (draftPromptEl && !draftPromptEl._trigger?.isConnected) removeDraftPrompt();
 }
 
 function scanAllDialogs() {
@@ -1625,6 +1628,154 @@ function findReplyContextText(dialog) {
 //  DRAFT POST HANDLER
 // ===================================================================
 
+function removeDraftPrompt() {
+  if (!draftPromptEl) return;
+  if (draftPromptEl._docClick) {
+    document.removeEventListener('click', draftPromptEl._docClick, true);
+  }
+  if (draftPromptEl._keyHandler) {
+    document.removeEventListener('keydown', draftPromptEl._keyHandler);
+  }
+  if (draftPromptEl._reposition) {
+    window.removeEventListener('scroll', draftPromptEl._reposition, true);
+    window.removeEventListener('resize', draftPromptEl._reposition);
+  }
+  draftPromptEl.remove();
+  draftPromptEl = null;
+}
+
+function positionDraftPrompt(box, trigger) {
+  if (!box.isConnected || !trigger || !trigger.isConnected) {
+    removeDraftPrompt();
+    return;
+  }
+  const rect = trigger.getBoundingClientRect();
+  const margin = 8;
+  const width = box.offsetWidth;
+  const height = box.offsetHeight;
+
+  let left = Math.min(Math.max(margin, rect.left), window.innerWidth - width - margin);
+  left = Math.max(margin, left);
+
+  let top = rect.bottom + 6;
+  if (top + height > window.innerHeight - margin) {
+    top = Math.max(margin, rect.top - height - 6);
+  }
+  box.style.left = `${left}px`;
+  box.style.top = `${top}px`;
+}
+
+function openDraftPrompt(btn, container) {
+  if (draftPromptEl && draftPromptEl._trigger === btn) {
+    removeDraftPrompt();
+    return;
+  }
+  removeDraftPrompt();
+
+  const box = document.createElement('div');
+  box.className = 'xb-draft-prompt';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Draft a post');
+  box._trigger = btn;
+
+  const title = document.createElement('div');
+  title.className = 'xb-draft-prompt-title';
+  title.textContent = 'What do you want to post about?';
+
+  const input = document.createElement('textarea');
+  input.className = 'xb-draft-prompt-input';
+  input.placeholder = 'Share a rough idea, win, or quick thought…';
+
+  const hint = document.createElement('div');
+  hint.className = 'xb-draft-prompt-hint';
+  hint.textContent = 'Press Ctrl+Enter (or Cmd+Enter) to draft in your voice.';
+
+  const actions = document.createElement('div');
+  actions.className = 'xb-draft-prompt-actions';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'xb-draft-prompt-btn cancel';
+  cancelBtn.textContent = 'Cancel';
+  cancelBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    removeDraftPrompt();
+  });
+
+  const submitBtn = document.createElement('button');
+  submitBtn.type = 'button';
+  submitBtn.className = 'xb-draft-prompt-btn submit';
+  submitBtn.textContent = '✨ Draft Post';
+
+  const submit = () => {
+    const idea = input.value.trim();
+    if (!idea) {
+      hint.textContent = 'Add an idea first.';
+      hint.classList.add('error');
+      input.focus();
+      return;
+    }
+    removeDraftPrompt();
+    runDraftPost(btn, container, idea, '');
+  };
+
+  submitBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    submit();
+  });
+
+  input.addEventListener('input', () => {
+    hint.textContent = 'Press Ctrl+Enter (or Cmd+Enter) to draft in your voice.';
+    hint.classList.remove('error');
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      submit();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      removeDraftPrompt();
+      btn.focus();
+    }
+  });
+
+  actions.appendChild(cancelBtn);
+  actions.appendChild(submitBtn);
+  box.appendChild(title);
+  box.appendChild(input);
+  box.appendChild(hint);
+  box.appendChild(actions);
+
+  document.body.appendChild(box);
+  draftPromptEl = box;
+  positionDraftPrompt(box, btn);
+  input.focus();
+
+  const reposition = () => positionDraftPrompt(box, btn);
+  box._reposition = reposition;
+  window.addEventListener('scroll', reposition, true);
+  window.addEventListener('resize', reposition);
+
+  const onDocClick = (e) => {
+    if (box.contains(e.target) || btn.contains(e.target)) return;
+    removeDraftPrompt();
+  };
+  box._docClick = onDocClick;
+  setTimeout(() => {
+    if (draftPromptEl === box) document.addEventListener('click', onDocClick, true);
+  }, 0);
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      removeDraftPrompt();
+      btn.focus();
+    }
+  };
+  box._keyHandler = onKey;
+  document.addEventListener('keydown', onKey);
+}
+
 async function handleDraftPostClick(btn, container) {
   if (!enabled) return;
   removeNudgeBar();
@@ -1634,7 +1785,7 @@ async function handleDraftPostClick(btn, container) {
   }
 
   const originalText = '✨ Draft Post';
-  let textarea = container.querySelector('div[contenteditable="true"]');
+  const textarea = container.querySelector('div[contenteditable="true"]');
   if (!textarea) {
     btn.textContent = '✨ Composer not found';
     btn.classList.add('failed');
@@ -1646,9 +1797,20 @@ async function handleDraftPostClick(btn, container) {
   // that node avoids picking up the empty-composer placeholder.
   const note = readComposerText(textarea);
   if (!note) {
-    btn.textContent = '✨ Add an idea first';
+    openDraftPrompt(btn, container);
+    return;
+  }
+
+  removeDraftPrompt();
+  await runDraftPost(btn, container, note, note);
+}
+
+async function runDraftPost(btn, container, note, previousText) {
+  const originalText = '✨ Draft Post';
+  let textarea = container.querySelector('div[contenteditable="true"]');
+  if (!textarea) {
+    btn.textContent = '✨ Composer not found';
     btn.classList.add('failed');
-    textarea.focus();
     scheduleReset(btn, originalText, 2000);
     return;
   }
@@ -1676,7 +1838,7 @@ async function handleDraftPostClick(btn, container) {
       showPageToast(`Draft is ${characters} characters — check the counter before posting`, 'info');
     }
 
-    showNudgeBar(container, { mode: 'post', sourceText: note, previousText: note });
+    showNudgeBar(container, { mode: 'post', sourceText: note, previousText });
 
     btn.textContent = '✨ Drafted ✓';
     scheduleReset(btn, originalText, 2000);

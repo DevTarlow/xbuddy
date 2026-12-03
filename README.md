@@ -21,7 +21,7 @@
 - **Feed rules.** Highlight or hide posts by the author's follower or following count, or by a post's comments, likes, or reposts. Rules can use fewer than, more than, or an inclusive between range. For example, hide posts from accounts with fewer than 1,000 followers, or highlight posts with more than 100 comments.
 - **Toggles.** A master switch pauses everything without losing your settings, and separate switches control positive highlighting, negative filtering, and feed rules.
 - **List controls.** Search either list, page through long lists, and clear a list in one click. Duplicate and over-long keywords are rejected with feedback.
-- **Glow color.** Pick any highlight color in Settings instead of the default green.
+- **Glow color.** Pick any highlight color right next to **Highlight Words** on the **Feed** tab instead of the default green.
 - **Backup.** Export keywords, toggles, glow color, feed rules, reply length, persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings to a JSON file, and import them on another browser.
 - **Right-click capture.** Select a word or hashtag on X and add it to either list from the context menu, with a toast confirming the add.
 - **Your voice.** A short Persona plus style toggles (casing, emojis, hashtags, exclamation marks) is added to Magic Reply, Rewrite my draft, and every drafted post. Correct my draft is the exception: it uses a fixed correction prompt so it cannot restyle your text. The built-in starter is generic and human: short replies, one specific detail, warm and honest, and no hashtags, em dashes, corporate buzzwords, or AI filler. It does not assume a niche or invent details about you. Post and Reply Examples are optional style references sent as few-shot turns and start empty, so a fresh install never reuses someone else's sample posts. **Generate Voice from My Tweets** fills your Persona and toggles from your own writing. **Favorite Emojis** saves the emojis you use most, so a generated reply or post can use one when the context fits, without forcing one into every draft. An optional Advanced rules block adds anti-slop guidance; dashes, Markdown, and (when off) hashtags are cleaned in code.
@@ -34,7 +34,7 @@
 
 - Chrome 111 or newer (tested on Chrome 156)
 - An API key from one of the supported providers, or a local OpenAI-compatible server. You only need one.
-- A model name. Click **Fetch Models** in Settings to list what your provider offers, or type the exact name.
+- A model name. Click **Fetch Models** on the **Setup** tab to list what your provider offers, or type the exact name.
 
 The model is not bundled. With a hosted provider you pay that provider directly; with a local server you run it yourself.
 
@@ -90,7 +90,7 @@ The helper text under the section says it plainly: **Posts matching these words 
 
 Both lists match whole words, case-insensitively, so `ai` will not match `rain`. Hashtag and punctuation keywords such as `#AI` and `C++` work too. Negative matching looks at the post body, not the author's name or handle.
 
-When a list has items, it shows its own filter box, five-item pages, and a **Clear All** button. Search is case-insensitive, Clear All asks before deleting, keywords are capped at 100 characters, and duplicates are rejected regardless of case.
+When a list has items, it shows its own filter box, five-item pages, and a **Clear All** button. Search is case-insensitive, Clear All asks for a second click to confirm, keywords are capped at 100 characters, and duplicates are rejected regardless of case.
 
 ### Highlight or hide posts by counts
 
@@ -120,17 +120,16 @@ The toggle next to the X Buddy title is the master switch. Turning it off remove
 
 ### Pick a glow color
 
-1. Click the X Buddy icon
-2. Expand **Settings**
-3. Choose a color under **Highlight Color** (it saves automatically)
+1. Click the X Buddy icon (**Feed** tab)
+2. Click the color swatch next to **Highlight Words** and pick any color (it saves automatically)
 
 Matching posts use the new color immediately, and the choice survives reloads.
 
 ### Back up your settings
 
-1. Click the X Buddy icon and expand **Settings**
+1. Click the X Buddy icon and switch to the **Setup** tab
 2. Click **Export All** to download `xbuddy-config.json`
-3. On another browser, click **Import** and pick that file
+3. On another browser, click **Import** and pick that file (if you already have settings saved, confirm **Replace settings**)
 
 A full config restore replaces the current keyword lists, toggles, glow color, feed rules, reply length, Persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, and tone instructions, and updates the non-secret LLM settings (provider, API URL, model, and generation options). A custom tone whose name matches a built-in tone is folded into that built-in instead of producing a duplicate button. **API keys are never included in exports or imports.** Older files that contain only `positive` and/or `negative` arrays are merged into the current lists instead of replacing them. Version 5 configs still import: their `voice` value becomes your Persona, the rest of your voice settings are left alone, and custom tones already on this browser are kept. Version 6 files import everything except the favorite emoji list, which is left as it is on this browser; version 7 files include it. Version 8 files add the selected LLM provider; an older file maps its API URL to Local (localhost) or Custom (anything else).
 
@@ -144,7 +143,7 @@ Right-clicking a hashtag selects it for you. A leading `#` is stripped, so addin
 
 ### Choose your AI provider
 
-1. Click the X Buddy icon and expand **Settings** (or click **Set up AI** / the status pill in the top-right header)
+1. Click the X Buddy icon and switch to the **Setup** tab (or click **Set up AI** / the status pill in the top-right header)
 2. Pick a provider under **AI Provider**. **Local** and **OpenAI-compatible (custom)** let you edit the API URL; hosted providers handle the URL automatically
 3. Paste your API key. Hosted providers require one; a local server usually does not
 4. Click **Fetch Models** and pick from the dropdown list (the first one is filled in when the field is empty), or type the model name yourself
@@ -185,11 +184,11 @@ The reply goes into the composer, not straight to X. You always get the final sa
 4. Wait a moment while your model rewrites the note into one post in your voice
 5. Edit it, then post
 
-Draft Post uses the same provider and model and the same **Persona** and rules as Magic Reply, plus your **Post Examples** for style. It replaces the text in the composer and never posts for you. It strips labels, surrounding quotes, code fences, stray Markdown, em/en dashes, and hashtags (when the style toggle is off). If the result is over 280 characters, X Buddy shows a warning; it never truncates your text, so you can edit it yourself. If the composer is empty, the button says **Add an idea first** and sends no request. It creates one post, not a thread. If the home compose box is collapsed, click into it first so the button can appear. After a draft lands, the nudge pills let you retry it, shorten it, make it more casual, or end it with a question without changing your settings.
+Draft Post uses the same provider and model and the same **Persona** and rules as Magic Reply, plus your **Post Examples** for style. It replaces the text in the composer and never posts for you. It strips labels, surrounding quotes, code fences, stray Markdown, em/en dashes, and hashtags (when the style toggle is off). If the result is over 280 characters, X Buddy shows a warning; it never truncates your text, so you can edit it yourself. If the composer is empty, clicking **✨ Draft Post** opens a small prompt asking what you want to post about (and sends no request until you submit an idea). It creates one post, not a thread. If the home compose box is collapsed, click into it first so the button can appear. After a draft lands, the nudge pills let you retry it, shorten it, make it more casual, end it with a question, or undo without changing your settings.
 
 ### Set reply length
 
-1. Click the X Buddy icon and expand **Settings**
+1. Click the X Buddy icon and switch to the **Voice & AI** tab
 2. Under **Reply Length**, drag the slider between **Shorter** and **Auto**
 3. The readout shows the current target, for example `Balanced · up to 2 sentences, 25 words max`
 
@@ -197,9 +196,9 @@ The setting applies to generated replies, including tone instructions you edit. 
 
 ### Set up your voice
 
-1. Click the X Buddy icon and expand **Settings**
-2. Under **Your Persona**, describe who you are and how you write. Keep it short; the built-in starter is a good base
-3. Pick the style toggles: casing, emojis, hashtags, and exclamation marks
+1. Click the X Buddy icon and switch to the **Voice & AI** tab
+2. Under **Your Writing Voice**, describe who you are and how you write. Keep it short; the built-in starter is a good base
+3. Pick the style toggles: casing, emojis, hashtags, and exclamation marks (saved automatically)
 4. Optionally add the emojis you use most under **Favorite Emojis**: paste one or several, then click **Add**
 5. Click **Save Voice**. **Restore Defaults** puts the starter back
 
@@ -217,12 +216,12 @@ An old single Writing Voice is handled automatically: a saved unedited default u
 
 ### Edit and add tone instructions
 
-1. Click the X Buddy icon and expand **Settings**
+1. Click the X Buddy icon and switch to the **Voice & AI** tab
 2. Under **Reply Tones**, choose the tone you want to edit
 3. Change the tone instruction, then click **Save Tone**
 4. Click **Restore Default** to put the built-in instruction back
 5. Uncheck **Show in the Magic Reply menu** to hide the tone; at least one tone stays visible
-6. To add a tone, enter a name and an instruction under **Add a Tone**, then click **Add Tone**. **Delete Tone** removes a custom tone and switches the editor to **Generic** or the first visible built-in tone
+6. To add a tone, expand **+ Add a Custom Tone**, enter a name and instruction, then click **Add Tone**. **Delete Tone** removes a custom tone (click twice to confirm) and switches the editor to **Generic** or the first visible built-in tone
 
 Each tone's instruction is saved separately and added after your Persona and rules. The Magic Reply menu uses whatever instruction is saved for the tone you pick. The nine built-ins are **Generic**, **Agree**, **Connect**, **Disagree**, **Funny**, **Informative**, **Share Tip**, **Encourage**, and **Curious**. Built-in instructions keep the reply on the poster's side; only **Disagree** offers a different view, and it opens with a plain disagreement instead of softening into agreement. **Encourage** explicitly overrides the no-motivational-closer rule, so its short push forward is intentional. If you saved an old built-in prompt without editing it, it now loads as the short instruction. If the intro was lightly edited but the instruction at the end still matches a built-in, the old intro is dropped so the voice is not added twice. Prompts you wrote yourself are kept. Click **Restore Default** to reset any tone.
 
@@ -238,10 +237,10 @@ Each tone's instruction is saved separately and added after your Persona and rul
 |---|---|
 | `Failed — Could not reach ...` | For **Local**, make sure the server is running and **Settings → LLM Provider** points at the right URL and port. For a hosted provider, check your network and that the provider's API is reachable. Then reload the extension in `chrome://extensions` and refresh x.com. |
 | `Background unavailable — reload the extension` | The extension was reloaded while the tab stayed open. Refresh x.com. |
-| Popup says **Can't connect** | The provider did not answer at the saved API URL. For **Local**, start the server and check the URL and port in **Settings → AI Provider**. For a hosted provider, check your network. If Magic Reply or Draft Post still works, the provider may not expose `/v1/models`, which the status check uses. |
-| Popup says **Needs API key** | Click the status pill in the header (or open **Settings → AI Provider**), paste the API key for the selected provider, and click **Save AI Settings**. Hosted providers require a key. |
-| Popup says **Needs model** | Click the status pill in the header (or open **Settings → AI Provider**), click **Fetch Models** and choose one, or type the model name, then click **Save AI Settings**. Magic Reply and Draft Post need a model. |
-| Popup says **Invalid key** | The provider refused the saved key. Check it in **Settings → AI Provider**, or switch providers to use a different saved key. Google reports a bad Gemini key as an HTTP 400, and X Buddy still calls that Invalid key. |
+| Popup says **Can't connect** | The provider did not answer at the saved API URL. For **Local**, start the server and check the URL and port on the **Setup** tab. For a hosted provider, check your network. If Magic Reply or Draft Post still works, the provider may not expose `/v1/models`, which the status check uses. |
+| Popup says **Needs API key** | Click the status pill in the header (or open **Setup → AI Provider**), paste the API key for the selected provider, and click **Save AI Settings**. Hosted providers require a key. |
+| Popup says **Needs model** | Click the status pill in the header (or open **Setup → AI Provider**), click **Fetch Models** and choose one, or type the model name, then click **Save AI Settings**. Magic Reply and Draft Post need a model. |
+| Popup says **Invalid key** | The provider refused the saved key. Check it on the **Setup** tab, or switch providers to use a different saved key. Google reports a bad Gemini key as an HTTP 400, and X Buddy still calls that Invalid key. |
 | `Failed — OpenAI rejected the API key` (or another provider) | The saved key for that provider is wrong or revoked. Paste a new one in **Settings → LLM Provider** and save. A local server that does not use a key can leave the field empty. |
 | `Failed — LLM endpoint or model not found` | Check the API URL and model name. Click **Fetch Models** to see what the provider offers, or type the model name manually. A hosted provider's suggested model can go stale; Fetch Models lists the current ones. |
 | `Failed — LLM returned HTTP 403 ...` | The key reached the provider but the request was denied. Common causes are an API that is not enabled for the key's project (Gemini), an exhausted quota, or a blocked region. The provider's message in the toast says which one. |
@@ -256,7 +255,7 @@ Each tone's instruction is saved separately and added after your Persona and rul
 | Replies are too long or too short | Move **Reply Length** in **Settings** left or right. It applies to generated replies, including custom tone instructions, and overrides sentence limits written into an instruction. **Auto** lets the model choose, so pick a fixed level if its choice is off. **Rewrite my draft** keeps your draft's length, and Draft Post ignores the slider; adjust **Your Persona** and **Post Examples** instead. |
 | Magic Reply button is missing | X may have switched your account to their new web layout. This version supports the classic layout. See the status below. |
 | Draft Post button is missing | Open the home or profile compose box first; the button appears once the editable composer is open. X Buddy reattaches automatically after an extension reload; if it is still missing, refresh x.com. If Magic Reply works but Draft Post does not, the send button may not look like a `Post` button in your layout. |
-| Draft Post says **Add an idea first** | Type a rough idea or topic in the composer before clicking the button. An empty composer is not sent to the model. |
+| Draft Post opens a prompt | When the compose box is empty, clicking **✨ Draft Post** opens a small box asking what you want to post about. Type a rough idea and press **Ctrl+Enter** (or **Cmd+Enter**) or click **✨ Draft Post**. |
 | Rewrite my draft says **Write a draft first** | Type the reply you want polished in the composer before choosing the action. An empty composer is not sent to the model. |
 | Correct my draft says **Write a draft first** | Type the reply you want checked in the composer before choosing the action. An empty composer is not sent to the model. |
 | Correct my draft says **No fixes needed** | The model found no spelling, grammar, or punctuation errors, so the composer was left alone. This is not a failure. |

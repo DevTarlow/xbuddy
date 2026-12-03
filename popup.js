@@ -7,7 +7,7 @@ const ENABLED_KEY = 'xbBuddyEnabled';
 const POSITIVE_ENABLED_KEY = 'xbBuddyPositiveEnabled';
 const NEGATIVE_ENABLED_KEY = 'xbBuddyNegativeEnabled';
 const GLOW_KEY = 'xbBuddyGlowColor';
-const SETTINGS_OPEN_KEY = 'xbBuddySettingsOpen';
+const ACTIVE_TAB_KEY = 'xbBuddyActiveTab';
 const SETUP_BANNER_DISMISSED_KEY = 'xbBuddySetupBannerDismissed';
 const DEFAULT_GLOW_COLOR = '#00ff41';
 
@@ -17,6 +17,12 @@ const MAX_KEYWORD_LENGTH = 100;
 // --- DOM refs ---
 const masterToggle = document.getElementById('master-toggle');
 const controls = document.getElementById('controls');
+const mainTabFeed = document.getElementById('main-tab-feed');
+const mainTabVoice = document.getElementById('main-tab-voice');
+const mainTabSetup = document.getElementById('main-tab-setup');
+const tabPanelFeed = document.getElementById('tab-panel-feed');
+const tabPanelVoice = document.getElementById('tab-panel-voice');
+const tabPanelSetup = document.getElementById('tab-panel-setup');
 const positiveToggle = document.getElementById('positive-toggle');
 const positiveSection = document.getElementById('positive-section');
 const negativeToggle = document.getElementById('negative-toggle');
@@ -59,9 +65,6 @@ const feedRuleAddBtn = document.getElementById('feed-rule-add-btn');
 const feedRuleListEl = document.getElementById('feed-rule-list');
 const feedRuleEmptyState = document.getElementById('feed-rule-empty-state');
 const clearFeedRulesBtn = document.getElementById('clear-feed-rules-btn');
-const settingsToggle = document.getElementById('settings-toggle');
-const settingsArrow = document.getElementById('settings-arrow');
-const settingsBody = document.getElementById('settings-body');
 const glowColorInput = document.getElementById('glow-color-input');
 const glowColorStatus = document.getElementById('glow-color-status');
 const llmProviderSelect = document.getElementById('llm-provider-select');
@@ -133,6 +136,9 @@ const replyLengthValue = document.getElementById('reply-length-value');
 const exportBtn = document.getElementById('export-btn');
 const importBtn = document.getElementById('import-btn');
 const importInput = document.getElementById('import-input');
+const importConfirmBox = document.getElementById('import-confirm-box');
+const importConfirmApplyBtn = document.getElementById('import-confirm-apply-btn');
+const importConfirmCancelBtn = document.getElementById('import-confirm-cancel-btn');
 const llmStatusBtn = document.getElementById('llm-status');
 const llmDot = document.getElementById('llm-dot');
 const llmLabel = document.getElementById('llm-label');
@@ -156,7 +162,8 @@ let negativeSearchQuery = '';
 let feedRules = [];
 let feedRulesEnabled = true;
 let glowColor = DEFAULT_GLOW_COLOR;
-let settingsOpen = false;
+let activeTab = 'feed';
+let pendingImportState = null;
 let llmSettings = { ...LLM_DEFAULTS };
 let tonePrompts = {};
 let customTones = [];
@@ -237,6 +244,35 @@ grantAccessBtn?.addEventListener('click', async () => {
     grantAccessBtn.disabled = false;
   }
 });
+
+function resetConfirmArm(btn) {
+  if (!btn) return;
+  if (btn._confirmTimer) {
+    clearTimeout(btn._confirmTimer);
+    btn._confirmTimer = null;
+  }
+  btn._confirmArmed = false;
+  btn.classList.remove('btn-confirm-armed');
+  if (btn._confirmOriginalText) {
+    btn.textContent = btn._confirmOriginalText;
+  }
+}
+
+// Inline two-step confirmation: first click arms the button for 3.5s, second
+// click executes without spawning a jarring native browser confirm() modal.
+function consumeConfirmArm(btn, confirmLabel) {
+  if (!btn) return true;
+  if (btn._confirmArmed) {
+    resetConfirmArm(btn);
+    return true;
+  }
+  if (!btn._confirmOriginalText) btn._confirmOriginalText = btn.textContent;
+  btn._confirmArmed = true;
+  btn.textContent = confirmLabel;
+  btn.classList.add('btn-confirm-armed');
+  btn._confirmTimer = setTimeout(() => resetConfirmArm(btn), 3500);
+  return false;
+}
 
 function setButtonDirty(btn, isDirty) {
   if (!btn) return;
@@ -339,6 +375,7 @@ function updateToneEditor() {
 
   tonePromptLabel.textContent = `Instructions for "${tone.label}":`;
   tonePromptInput.value = tonePrompts[tone.id] || tone.direction;
+  resetConfirmArm(deleteToneBtn);
   deleteToneBtn.hidden = !customTones.some(item => item.id === tone.id);
 
   const visibleCount = allTones.filter(item => !isToneHidden(item.id)).length;
@@ -493,7 +530,7 @@ async function addCustomTone() {
 async function deleteCurrentTone() {
   const tone = getCurrentTone();
   if (!tone || !customTones.some(item => item.id === tone.id)) return;
-  if (!confirm(`Delete the "${tone.label}" tone?`)) return;
+  if (!consumeConfirmArm(deleteToneBtn, `Confirm delete "${tone.label}"`)) return;
 
   const nextCustom = customTones.filter(item => item.id !== tone.id);
   const nextHidden = sanitizeHiddenToneIds(
@@ -1309,7 +1346,7 @@ async function loadState() {
       GLOW_KEY,
       FEED_RULES_KEY,
       FEED_RULES_ENABLED_KEY,
-      SETTINGS_OPEN_KEY,
+      ACTIVE_TAB_KEY,
       SETUP_BANNER_DISMISSED_KEY,
       LLM_SETTINGS_KEY,
       REPLY_LENGTH_KEY,
@@ -1322,7 +1359,7 @@ async function loadState() {
     glowColor = isValidHexColor(result[GLOW_KEY]) ? result[GLOW_KEY] : DEFAULT_GLOW_COLOR;
     feedRules = normalizeFeedRules(result[FEED_RULES_KEY]);
     feedRulesEnabled = result[FEED_RULES_ENABLED_KEY] !== false;
-    settingsOpen = result[SETTINGS_OPEN_KEY] === true;
+    activeTab = ['feed', 'voice', 'setup'].includes(result[ACTIVE_TAB_KEY]) ? result[ACTIVE_TAB_KEY] : 'feed';
     setupBannerDismissed = result[SETUP_BANNER_DISMISSED_KEY] === true;
     llmSettings = normalizeLlmSettings(result[LLM_SETTINGS_KEY]);
     replyLength = normalizeReplyLength(result[REPLY_LENGTH_KEY]);
@@ -1679,7 +1716,7 @@ async function deleteFeedRule(index) {
 
 async function clearFeedRules() {
   if (feedRules.length === 0) return;
-  if (!confirm('Delete all feed rules?')) return;
+  if (!consumeConfirmArm(clearFeedRulesBtn, 'Click again to clear all rules')) return;
 
   const previous = feedRules.slice();
   feedRules.length = 0;
@@ -1721,14 +1758,14 @@ async function addKeyword(input, list, storageKey, addButton, renderFn, setPage,
   renderFn();
   input.value = '';
   input.focus();
-  showToast(`Added "${raw}" to ${listLabel} keywords`);
+  showToast(`Added "${raw}" to ${listLabel} words`);
   return true;
 }
 
 // --- Clear keyword list ---
-async function clearList(list, storageKey, listLabel, renderFn, setPage) {
+async function clearList(list, storageKey, listLabel, renderFn, setPage, clearBtn) {
   if (list.length === 0) return;
-  if (!confirm(`Delete all ${listLabel} words?`)) return;
+  if (!consumeConfirmArm(clearBtn, `Click again to clear ${listLabel} words`)) return;
 
   const previous = list.slice();
   list.length = 0;
@@ -2042,9 +2079,24 @@ async function importFullConfig(data) {
     return;
   }
 
-  if (!confirm('Replace your current filters, rules, voice, tones, and AI settings with this backup?')) {
+  const hasExistingData = keywords.length > 0
+    || negativeKeywords.length > 0
+    || feedRules.length > 0
+    || customTones.length > 0
+    || Boolean(llmSettings.model);
+
+  if (hasExistingData && importConfirmBox) {
+    pendingImportState = { toSet, importWarning };
+    importConfirmBox.hidden = false;
     return;
   }
+
+  await applyFullConfigImport(toSet, importWarning);
+}
+
+async function applyFullConfigImport(toSet, importWarning = '') {
+  pendingImportState = null;
+  if (importConfirmBox) importConfirmBox.hidden = true;
 
   try {
     await chrome.storage.local.set(toSet);
@@ -2195,10 +2247,25 @@ function applyFeedRulesState() {
   feedRulesSection.classList.toggle('feature-disabled', !feedRulesEnabled);
 }
 
-function applySettingsState() {
-  settingsBody.classList.toggle('collapsed', !settingsOpen);
-  settingsArrow.textContent = settingsOpen ? '▼' : '▶';
-  settingsToggle.setAttribute('aria-expanded', String(settingsOpen));
+function applyMainTabState() {
+  const tabs = [
+    { id: 'feed', btn: mainTabFeed, panel: tabPanelFeed },
+    { id: 'voice', btn: mainTabVoice, panel: tabPanelVoice },
+    { id: 'setup', btn: mainTabSetup, panel: tabPanelSetup },
+  ];
+  for (const tab of tabs) {
+    const selected = tab.id === activeTab;
+    tab.btn?.setAttribute('aria-selected', String(selected));
+    if (tab.btn) tab.btn.tabIndex = selected ? 0 : -1;
+    if (tab.panel) tab.panel.hidden = !selected;
+  }
+}
+
+async function switchMainTab(tabId, persist = true) {
+  if (!['feed', 'voice', 'setup'].includes(tabId)) return;
+  activeTab = tabId;
+  applyMainTabState();
+  if (persist) await saveFlag(ACTIVE_TAB_KEY, activeTab);
 }
 
 function updateAiSetupBanner() {
@@ -2255,11 +2322,7 @@ async function checkLlmStatus() {
 }
 
 async function focusLlmSetup() {
-  if (!settingsOpen) {
-    settingsOpen = true;
-    applySettingsState();
-    await saveFlag(SETTINGS_OPEN_KEY, true);
-  }
+  await switchMainTab('setup');
   const section = document.getElementById('llm-settings-section');
   if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -2351,7 +2414,7 @@ addBtn.addEventListener('click', async () => {
   positiveSearchClear.classList.remove('visible');
   await addKeyword(
     keywordInput, keywords, STORAGE_KEY, addBtn, renderKeywords,
-    (p) => { positivePage = p; }, 'positive'
+    (p) => { positivePage = p; }, 'highlight'
   );
 });
 
@@ -2366,7 +2429,7 @@ negativeAddBtn.addEventListener('click', async () => {
   negativeSearchClear.classList.remove('visible');
   await addKeyword(
     negativeKeywordInput, negativeKeywords, NEGATIVE_STORAGE_KEY, negativeAddBtn,
-    renderNegativeKeywords, (p) => { negativePage = p; }, 'negative'
+    renderNegativeKeywords, (p) => { negativePage = p; }, 'muted'
   );
 });
 
@@ -2434,8 +2497,8 @@ clearPositiveBtn.addEventListener('click', async () => {
   positiveSearchQuery = '';
   positiveSearchClear.classList.remove('visible');
   await clearList(
-    keywords, STORAGE_KEY, 'positive', renderKeywords,
-    (p) => { positivePage = p; }
+    keywords, STORAGE_KEY, 'highlight', renderKeywords,
+    (p) => { positivePage = p; }, clearPositiveBtn
   );
 });
 
@@ -2444,16 +2507,28 @@ clearNegativeBtn.addEventListener('click', async () => {
   negativeSearchQuery = '';
   negativeSearchClear.classList.remove('visible');
   await clearList(
-    negativeKeywords, NEGATIVE_STORAGE_KEY, 'negative', renderNegativeKeywords,
-    (p) => { negativePage = p; }
+    negativeKeywords, NEGATIVE_STORAGE_KEY, 'muted', renderNegativeKeywords,
+    (p) => { negativePage = p; }, clearNegativeBtn
   );
 });
 
-// --- Settings ---
-settingsToggle.addEventListener('click', async () => {
-  settingsOpen = !settingsOpen;
-  applySettingsState();
-  await saveFlag(SETTINGS_OPEN_KEY, settingsOpen);
+// --- Main Tabs ---
+const MAIN_TABS = [
+  { id: 'feed', btn: mainTabFeed },
+  { id: 'voice', btn: mainTabVoice },
+  { id: 'setup', btn: mainTabSetup },
+];
+
+MAIN_TABS.forEach((tab, index) => {
+  tab.btn?.addEventListener('click', () => switchMainTab(tab.id));
+  tab.btn?.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const delta = e.key === 'ArrowRight' ? 1 : -1;
+    const next = MAIN_TABS[(index + delta + MAIN_TABS.length) % MAIN_TABS.length];
+    switchMainTab(next.id);
+    next.btn?.focus();
+  });
 });
 
 glowColorInput.addEventListener('change', async () => {
@@ -2606,6 +2681,15 @@ for (const [tabEl, tabName] of [[examplesTabPost, 'post'], [examplesTabReply, 'r
 exportBtn.addEventListener('click', exportConfig);
 importBtn.addEventListener('click', () => importInput.click());
 importInput.addEventListener('change', handleImportFile);
+importConfirmApplyBtn?.addEventListener('click', async () => {
+  if (!pendingImportState) return;
+  const { toSet, importWarning } = pendingImportState;
+  await applyFullConfigImport(toSet, importWarning);
+});
+importConfirmCancelBtn?.addEventListener('click', () => {
+  pendingImportState = null;
+  if (importConfirmBox) importConfirmBox.hidden = true;
+});
 
 // --- Init ---
 (async function init() {
@@ -2632,7 +2716,7 @@ importInput.addEventListener('change', handleImportFile);
   applyPositiveState();
   applyNegativeState();
   applyFeedRulesState();
-  applySettingsState();
+  applyMainTabState();
   renderKeywords();
   renderNegativeKeywords();
   renderFeedRules();

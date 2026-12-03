@@ -261,3 +261,96 @@
 .xb-nudge-close:hover {
   color: #ff6b6b;
 }
+
+/* --- Guided Draft Post Prompt --- */
+.xb-draft-prompt {
+  position: fixed;
+  z-index: 2147483647;
+  width: min(300px, calc(100vw - 16px));
+  padding: 10px;
+  border: 1px solid #2a2d35;
+  border-radius: 10px;
+  background: #111318;
+  color: #e1e3e6;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+}
+
+.xb-draft-prompt-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e1e3e6;
+  margin-bottom: 6px;
+}
+
+.xb-draft-prompt-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 62px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #2a2d35;
+  background: #1a1d23;
+  color: #e1e3e6;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  resize: vertical;
+  outline: none;
+}
+
+.xb-draft-prompt-input:focus {
+  border-color: #00ff41;
+}
+
+.xb-draft-prompt-input::placeholder {
+  color: #7b808c;
+}
+
+.xb-draft-prompt-hint {
+  font-size: 11px;
+  color: #8a8f9a;
+  margin-top: 4px;
+}
+
+.xb-draft-prompt-hint.error {
+  color: #ff6b6b;
+}
+
+.xb-draft-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.xb-draft-prompt-btn {
+  all: unset;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.xb-draft-prompt-btn.cancel {
+  border: 1px solid #2a2d35;
+  color: #8a8f9a;
+  background: transparent;
+}
+
+.xb-draft-prompt-btn.cancel:hover {
+  color: #e1e3e6;
+  background: #1a1d23;
+}
+
+.xb-draft-prompt-btn.submit {
+  background: #00ff41;
+  color: #111318;
+}
+
+.xb-draft-prompt-btn.submit:hover {
+  background: #00cc34;
+}
