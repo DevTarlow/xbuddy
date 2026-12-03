@@ -83,14 +83,14 @@ Posts already on the page update too, so you do not need to reload.
 ### Hide posts you do not want
 
 1. Click the X Buddy icon
-2. Under **Negative Keywords**, type a word and press **Add**
+2. Under **Muted Words**, type a word and press **Add**
 3. Posts matching that word disappear from the timeline
 
-The helper text under the section says it plainly: **Posts matching these keywords are hidden.** Negative filtering is on by default; an empty list hides nothing. Remove the word, or flip the negative toggle off, and the posts come back.
+The helper text under the section says it plainly: **Posts matching these words are hidden from your feed.** Negative filtering is on by default; an empty list hides nothing. Remove the word, or flip the negative toggle off, and the posts come back.
 
 Both lists match whole words, case-insensitively, so `ai` will not match `rain`. Hashtag and punctuation keywords such as `#AI` and `C++` work too. Negative matching looks at the post body, not the author's name or handle.
 
-Each list has its own search box, five-item pages, and a **Clear All** button. Search is case-insensitive, Clear All asks before deleting, keywords are capped at 100 characters, and duplicates are rejected regardless of case.
+When a list has items, it shows its own filter box, five-item pages, and a **Clear All** button. Search is case-insensitive, Clear All asks before deleting, keywords are capped at 100 characters, and duplicates are rejected regardless of case.
 
 ### Highlight or hide posts by counts
 
@@ -137,21 +137,21 @@ A full config restore replaces the current keyword lists, toggles, glow color, f
 ### Add a keyword from the page
 
 1. Select a word or phrase on X
-2. Right-click and choose **Add "..." to Positive Keywords** or **Add "..." to Negative Keywords**
+2. Right-click and choose **Highlight "..." on X** or **Hide posts with "..." on X**
 3. A toast confirms the add, and the popup list updates
 
 Right-clicking a hashtag selects it for you. A leading `#` is stripped, so adding `#AI` stores `AI` and matches both hashtag and plain mentions. If the word is already in that list, a toast says so instead of adding it twice.
 
-### Choose your LLM provider
+### Choose your AI provider
 
-1. Click the X Buddy icon and expand **Settings**
-2. Pick a provider under **LLM Provider**. The API URL fills in for you; **Local** and **OpenAI-compatible (custom)** keep it editable
+1. Click the X Buddy icon and expand **Settings** (or click the status pill in the top-right header)
+2. Pick a provider under **AI Provider**. The API URL fills in for you; **Local** and **OpenAI-compatible (custom)** keep it editable
 3. Paste your API key. Hosted providers require one; a local server usually does not
 4. Click **Fetch Models** and choose a model (the first one is filled in when the field is empty), or type the model name yourself
-5. Adjust **Temperature**, **Max reply tokens**, and **Timeout**. **Disable model thinking** only appears for the local provider
-6. Click **Save LLM Settings**
+5. Adjust **Creativity (0–2)**, **Max response length (tokens)**, and **Timeout (seconds)**. **Skip internal reasoning** only appears for the local provider
+6. Click **Save AI Settings**
 
-The status dot next to the title shows whether the saved provider and model are ready: **Connected**, **No key**, **No model**, **Key rejected**, or **Unreachable**. Magic Reply and Draft Post use the saved settings immediately; you do not need to reload the extension or x.com.
+The status pill next to the title shows whether the saved provider and model are ready: **Ready**, **Needs API key**, **Needs model**, **Invalid key**, or **Can't connect**. Clicking it jumps straight to AI setup. Magic Reply and Draft Post use the saved settings immediately; you do not need to reload the extension or x.com.
 
 Hosted providers use their fixed API URL. For **OpenAI-compatible (custom)**, enter an `https://` URL (a `localhost` URL may use `http://`); `/v1` is added for you. Some servers do not expose `/v1/models`, so **Fetch Models** can fail; type the model name and click **Save LLM Settings** anyway. The suggested model for a hosted provider is a starting point and can go stale: if a request says the model was not found, click **Fetch Models**. API keys are stored in Chrome's local storage, sent only to the selected provider, and never included in exports.
 
@@ -207,11 +207,11 @@ The built-in Persona is a starter you can keep or replace. It is deliberately ge
 
 **Favorite Emojis** are the emojis you reach for often. They save as soon as you add or remove one, so **Save Voice** is only for the Persona and style. When **Emojis** is Light or Expressive, a generated reply or Draft Post may use one of your favorites when the context genuinely fits, never because it is told to. Serious, sad, or purely informational drafts should get none. With **Emojis** set to Off, favorites are not sent to the model at all. Rewrite my draft and Correct my draft keep the emoji you already wrote, and **Restore Defaults** leaves your favorite list alone. The list holds up to 24 emojis; text that is not an emoji is rejected.
 
-**Your Examples** are style references sent to the model as example turns, not facts to reuse. **Post Examples** are used only by Draft Post; **Reply Examples** are used only by Magic Reply. Both boxes start empty, and each placeholder shows the expected format. Separate examples with a line containing only `---`. Reply Examples use one `Post:` / `Reply:` pair per block, and blocks without both labels are skipped. Leave a box empty to skip that set. To protect small-context models, only six examples and about 2,400 characters of example text are sent, and long sets are trimmed to whole examples rather than cut mid-example. **Restore Default** clears the box back to the empty default.
+**Your Examples** are style references sent to the model as example turns, not facts to reuse. **Post Examples** are used only by Draft Post; **Reply Examples** are used only by Magic Reply. Both boxes start empty, and each placeholder shows the expected format. Separate examples with a line containing only `---`. Reply Examples use one `Post:` / `Reply:` pair per block, and blocks without both labels are skipped. Leave a box empty to skip that set. To protect small-context models, only six examples and about 2,400 characters of example text are sent, and long sets are trimmed to whole examples rather than cut mid-example. **Clear** empties the box back to the default.
 
-**Generate Voice from My Tweets** is the fast way to start: paste 5 to 10 of your own posts or replies, click the button, and your model suggests a Persona and style. Review the result, then click **Save Voice**. It needs a saved model, and the samples go to the provider you selected.
+**Learn Voice from My Posts** is the fast way to start: paste 5 to 10 of your own posts or replies, click **Generate Voice from My Tweets**, and your AI suggests a Writing Voice and style. Review the result, then click **Save Voice**. It needs a saved model, and the samples go to the provider you selected.
 
-**Advanced / Anti-Slop Rules** holds the longer rule text for power users. Turn **Use the anti-slop rules** off to send only your Persona and style; formatting cleanup still runs. **Import .md/.txt** loads a rules file (frontmatter is removed), and **Restore Default** brings the starter rules back.
+**Writing Rules (Advanced)** holds the longer rule text for power users. Turn **Avoid AI clichés and filler** off to send only your Writing Voice and style; formatting cleanup still runs. **Import .md/.txt** loads a rules file (frontmatter is removed), and **Restore Default** brings the starter rules back.
 
 An old single Writing Voice is handled automatically: a saved unedited default upgrades to the new Persona and rules, and a hand-edited voice is kept as your Persona. An unedited saved rules set, example set, or tone instruction also upgrades, while anything you wrote yourself is kept. Review the result after upgrading and trim anything that no longer fits.
 
@@ -238,10 +238,10 @@ Each tone's instruction is saved separately and added after your Persona and rul
 |---|---|
 | `Failed — Could not reach ...` | For **Local**, make sure the server is running and **Settings → LLM Provider** points at the right URL and port. For a hosted provider, check your network and that the provider's API is reachable. Then reload the extension in `chrome://extensions` and refresh x.com. |
 | `Background unavailable — reload the extension` | The extension was reloaded while the tab stayed open. Refresh x.com. |
-| Popup says **Unreachable** | The provider did not answer at the saved API URL. For **Local**, start the server and check the URL and port in **Settings → LLM Provider**. For a hosted provider, check your network. If Magic Reply or Draft Post still works, the provider may not expose `/v1/models`, which the status check uses. |
-| Popup says **No key** | Open **Settings → LLM Provider**, paste the API key for the selected provider, and click **Save LLM Settings**. Hosted providers require a key. |
-| Popup says **No model** | Open **Settings → LLM Provider**, click **Fetch Models** and choose one, or type the model name, then click **Save LLM Settings**. Magic Reply and Draft Post need a model. |
-| Popup says **Key rejected** | The provider refused the saved key. Check it in **Settings → LLM Provider**, or switch providers to use a different saved key. Google reports a bad Gemini key as an HTTP 400, and X Buddy still calls that Key rejected. |
+| Popup says **Can't connect** | The provider did not answer at the saved API URL. For **Local**, start the server and check the URL and port in **Settings → AI Provider**. For a hosted provider, check your network. If Magic Reply or Draft Post still works, the provider may not expose `/v1/models`, which the status check uses. |
+| Popup says **Needs API key** | Click the status pill in the header (or open **Settings → AI Provider**), paste the API key for the selected provider, and click **Save AI Settings**. Hosted providers require a key. |
+| Popup says **Needs model** | Click the status pill in the header (or open **Settings → AI Provider**), click **Fetch Models** and choose one, or type the model name, then click **Save AI Settings**. Magic Reply and Draft Post need a model. |
+| Popup says **Invalid key** | The provider refused the saved key. Check it in **Settings → AI Provider**, or switch providers to use a different saved key. Google reports a bad Gemini key as an HTTP 400, and X Buddy still calls that Invalid key. |
 | `Failed — OpenAI rejected the API key` (or another provider) | The saved key for that provider is wrong or revoked. Paste a new one in **Settings → LLM Provider** and save. A local server that does not use a key can leave the field empty. |
 | `Failed — LLM endpoint or model not found` | Check the API URL and model name. Click **Fetch Models** to see what the provider offers, or type the model name manually. A hosted provider's suggested model can go stale; Fetch Models lists the current ones. |
 | `Failed — LLM returned HTTP 403 ...` | The key reached the provider but the request was denied. Common causes are an API that is not enabled for the key's project (Gemini), an exhausted quota, or a blocked region. The provider's message in the toast says which one. |

@@ -1127,46 +1127,55 @@ const TONES = [
   {
     id: 'generic',
     label: 'Generic',
+    hint: 'Natural, friendly reply reacting to one specific detail',
     direction: 'React like a friend in 1 to 2 short sentences. Pick one specific detail from the post and share an honest thought, related observation, or quick reaction. Stay on the poster\'s side. No generic openers ("Love this!") and no clever sign-off.',
   },
   {
     id: 'agree',
     label: 'Agree',
+    hint: 'Back up their point with a warm, grounded reason',
     direction: 'Agree with one specific point in the post, then add a concrete reason or related detail that backs it up. Keep it warm and grounded, not gushing. Do not start with "Totally agree" or "This is so true."',
   },
   {
     id: 'connect',
     label: 'Connect',
+    hint: 'Reference what they shared, offer to connect, and ask one question',
     direction: 'Reply to someone sharing their work or looking to connect in three short parts: (1) Name the exact thing they shared in one plain phrase. (2) Offer to connect using the word "connect". (3) Ask one short question that only makes sense for this post, ending with a question mark. No em-dashes, no pitching your own work.',
   },
   {
     id: 'disagree',
     label: 'Disagree',
+    hint: 'Respectful counter-take with one concrete reason',
     direction: 'Give a friendly, honest counter-take. Open directly with a plain disagreement (e.g., "I see it differently" or "I\'ve had the opposite experience"), then give one concrete reason. Do not start with a compliment or agreement. No lectures, sarcasm, or "well, actually."',
   },
   {
     id: 'funny',
     label: 'Funny',
+    hint: 'One short, relatable joke about the post\'s topic',
     direction: 'Write one short, deadpan or relatable joke about the post\'s actual subject, the way you\'d joke with a friend. Laugh with the poster, never at them. One sentence is enough. No puns, no explaining the joke.',
   },
   {
     id: 'informative',
     label: 'Informative',
+    hint: 'Add one useful fact, detail, or practical context',
     direction: 'Add one practical detail the post leaves out: a quick fact, a real number, a tool name, or how something works in practice. Lead directly with the useful detail, not a compliment. If you aren\'t sure of a fact, ask one short question about how they did it instead of guessing.',
   },
   {
     id: 'share-tip',
     label: 'Share Tip',
+    hint: 'Share one practical shortcut or lesson learned',
     direction: 'Share one short, practical tip, lesson, or shortcut from real-world experience that directly helps with what the post is about. Keep it conversational and peer-to-peer, never preachy. Do not pitch a product or drop a link.',
   },
   {
     id: 'encourage',
     label: 'Encourage',
+    hint: 'Sincere support tied to their update or milestone',
     direction: 'Send a short, sincere note of encouragement to someone sharing progress, a launch, or a tough moment. Reference one specific thing they mentioned so it feels genuine, then add a grounded push forward. 1 to 2 sentences max. This tone intentionally overrides the no-motivational-closer rule in the voice rules.',
   },
   {
     id: 'curious',
     label: 'Curious',
+    hint: 'Ask one sharp, easy-to-answer follow-up question',
     direction: 'Ask one sharp, genuine question about a specific choice, detail, or trade-off in the post. Skip the intro fluff and get straight to the question so it\'s easy for them to reply. End with a question mark.',
   },
 ];

@@ -24,6 +24,7 @@ const keywordInput = document.getElementById('keyword-input');
 const addBtn = document.getElementById('add-btn');
 const keywordListEl = document.getElementById('keyword-list');
 const emptyState = document.getElementById('empty-state');
+const positiveSearchWrapper = document.getElementById('positive-search-wrapper');
 const positiveSearch = document.getElementById('positive-search');
 const positiveSearchClear = document.getElementById('positive-search-clear');
 const positivePagination = document.getElementById('positive-pagination');
@@ -35,6 +36,7 @@ const negativeKeywordInput = document.getElementById('negative-keyword-input');
 const negativeAddBtn = document.getElementById('negative-add-btn');
 const negativeKeywordListEl = document.getElementById('negative-keyword-list');
 const negativeEmptyState = document.getElementById('negative-empty-state');
+const negativeSearchWrapper = document.getElementById('negative-search-wrapper');
 const negativeSearch = document.getElementById('negative-search');
 const negativeSearchClear = document.getElementById('negative-search-clear');
 const negativePagination = document.getElementById('negative-pagination');
@@ -125,6 +127,7 @@ const replyLengthValue = document.getElementById('reply-length-value');
 const exportBtn = document.getElementById('export-btn');
 const importBtn = document.getElementById('import-btn');
 const importInput = document.getElementById('import-input');
+const llmStatusBtn = document.getElementById('llm-status');
 const llmDot = document.getElementById('llm-dot');
 const llmLabel = document.getElementById('llm-label');
 const accessBanner = document.getElementById('access-banner');
@@ -311,7 +314,7 @@ function updateToneEditor() {
   const tone = getCurrentTone();
   if (!tone) return;
 
-  tonePromptLabel.textContent = `Tone Instructions (${tone.label}):`;
+  tonePromptLabel.textContent = `Instructions for "${tone.label}":`;
   tonePromptInput.value = tonePrompts[tone.id] || tone.direction;
   deleteToneBtn.hidden = !customTones.some(item => item.id === tone.id);
 
@@ -1297,7 +1300,12 @@ function renderList(config) {
   const {
     containerEl, items, page, setPage, paginationEl, prevBtn, nextBtn,
     pageInfoEl, emptyEl, defaultEmptyText, filter, saveFn, renderFn,
+    searchWrapperEl, clearBtnEl,
   } = config;
+
+  const hasItems = items.length > 0;
+  if (searchWrapperEl) searchWrapperEl.hidden = !hasItems;
+  if (clearBtnEl) clearBtnEl.hidden = !hasItems;
 
   containerEl.innerHTML = '';
 
@@ -1307,7 +1315,7 @@ function renderList(config) {
   setPage(curPage);
 
   if (displayItems.length === 0) {
-    emptyEl.textContent = filter && items.length > 0 ? 'No matching keywords.' : defaultEmptyText;
+    emptyEl.textContent = filter && items.length > 0 ? 'No matching words.' : defaultEmptyText;
     emptyEl.style.display = 'block';
     paginationEl.style.display = 'none';
     return;
@@ -1375,10 +1383,12 @@ function positiveConfig() {
     nextBtn: positiveNextBtn,
     pageInfoEl: positivePageInfo,
     emptyEl: emptyState,
-    defaultEmptyText: 'No positive keywords yet.',
+    defaultEmptyText: 'No highlight words yet — or right-click any word on X.',
     filter: positiveSearchQuery ? (kw) => kw.toLowerCase().includes(positiveSearchQuery) : null,
     saveFn: () => saveKeywordList(STORAGE_KEY, keywords),
     renderFn: renderKeywords,
+    searchWrapperEl: positiveSearchWrapper,
+    clearBtnEl: clearPositiveBtn,
   };
 }
 
@@ -1393,10 +1403,12 @@ function negativeConfig() {
     nextBtn: negativeNextBtn,
     pageInfoEl: negativePageInfo,
     emptyEl: negativeEmptyState,
-    defaultEmptyText: 'No negative keywords yet.',
+    defaultEmptyText: 'No muted words yet.',
     filter: negativeSearchQuery ? (kw) => kw.toLowerCase().includes(negativeSearchQuery) : null,
     saveFn: () => saveKeywordList(NEGATIVE_STORAGE_KEY, negativeKeywords),
     renderFn: renderNegativeKeywords,
+    searchWrapperEl: negativeSearchWrapper,
+    clearBtnEl: clearNegativeBtn,
   };
 }
 
@@ -1438,6 +1450,7 @@ function updateFeedRuleRangeUI() {
 
 function renderFeedRules() {
   feedRuleListEl.innerHTML = '';
+  clearFeedRulesBtn.hidden = feedRules.length === 0;
 
   if (feedRules.length === 0) {
     feedRuleEmptyState.style.display = 'block';
@@ -1618,7 +1631,8 @@ async function addKeyword(input, list, storageKey, addButton, renderFn, setPage,
 
 // --- Clear keyword list ---
 async function clearList(list, storageKey, listLabel, renderFn, setPage) {
-  if (!confirm(`Delete all ${listLabel} keywords?`)) return;
+  if (list.length === 0) return;
+  if (!confirm(`Delete all ${listLabel} words?`)) return;
 
   const previous = list.slice();
   list.length = 0;
@@ -1926,6 +1940,10 @@ async function importFullConfig(data) {
     return;
   }
 
+  if (!confirm('Replace your current filters, rules, voice, tones, and AI settings with this backup?')) {
+    return;
+  }
+
   try {
     await chrome.storage.local.set(toSet);
   } catch (e) {
@@ -2082,19 +2100,26 @@ function applySettingsState() {
 }
 
 // --- LLM connection check ---
+let currentLlmState = 'checking';
+
+function setLlmStatusUi(dotClass, labelText, state) {
+  currentLlmState = state;
+  llmDot.className = dotClass ? `dot ${dotClass}` : 'dot';
+  llmLabel.textContent = labelText;
+}
+
 async function checkLlmStatus() {
-  llmDot.className = 'dot';
-  llmLabel.textContent = 'Checking…';
+  setLlmStatusUi('', 'Checking…', 'checking');
 
   // Answer the two local cases without a request, then let the service worker
   // report the network state so the popup cannot disagree with Magic Reply.
   const provider = resolveLlmProvider(llmSettings.provider) || resolveLlmProvider('local');
   if (!llmSettings.model) {
-    llmLabel.textContent = '○ No model';
+    setLlmStatusUi('warning', 'Needs model', 'no-model');
     return;
   }
   if (provider.requiresKey && !getLlmApiKey(llmSettings)) {
-    llmLabel.textContent = '○ No key';
+    setLlmStatusUi('warning', 'Needs API key', 'no-key');
     return;
   }
 
@@ -2102,24 +2127,41 @@ async function checkLlmStatus() {
     const resp = await chrome.runtime.sendMessage({ type: 'xb:llm-status' });
     const state = resp?.state || (resp?.ok ? 'connected' : 'unreachable');
     if (state === 'connected') {
-      llmDot.className = 'dot connected';
-      llmLabel.textContent = '● Connected';
+      setLlmStatusUi('connected', 'Ready', 'connected');
     } else if (state === 'no-key') {
-      llmLabel.textContent = '○ No key';
+      setLlmStatusUi('warning', 'Needs API key', 'no-key');
     } else if (state === 'no-model') {
-      llmLabel.textContent = '○ No model';
+      setLlmStatusUi('warning', 'Needs model', 'no-model');
     } else if (state === 'key-rejected') {
-      llmDot.className = 'dot offline';
-      llmLabel.textContent = '○ Key rejected';
+      setLlmStatusUi('offline', 'Invalid key', 'key-rejected');
     } else {
-      llmDot.className = 'dot offline';
-      llmLabel.textContent = '○ Unreachable';
+      setLlmStatusUi('offline', "Can't connect", 'unreachable');
     }
   } catch {
-    llmDot.className = 'dot offline';
-    llmLabel.textContent = '○ Unreachable';
+    setLlmStatusUi('offline', "Can't connect", 'unreachable');
   }
 }
+
+async function focusLlmSetup() {
+  if (!settingsOpen) {
+    settingsOpen = true;
+    applySettingsState();
+    await saveFlag(SETTINGS_OPEN_KEY, true);
+  }
+  const section = document.getElementById('llm-settings-section');
+  if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const provider = currentLlmProvider();
+  if (currentLlmState === 'no-key' || currentLlmState === 'key-rejected' || (provider?.requiresKey && !llmApiKeyInput.value.trim())) {
+    llmApiKeyInput.focus();
+  } else if (currentLlmState === 'no-model' || !llmModelInput.value.trim()) {
+    llmModelInput.focus();
+  } else {
+    llmProviderSelect.focus();
+  }
+}
+
+llmStatusBtn?.addEventListener('click', focusLlmSetup);
 
 // --- Event listeners ---
 masterToggle.addEventListener('change', async () => {

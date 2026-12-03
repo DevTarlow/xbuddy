@@ -362,7 +362,7 @@ function scheduleReprocess() {
 //  PAGE TOAST / CONTEXT MENU FEEDBACK
 // ===================================================================
 
-function showPageToast(message, type = 'info') {
+function showPageToast(message, type = 'info', durationMs = 2500) {
   if (!document.body) return;
   if (pageToastTimer) {
     clearTimeout(pageToastTimer);
@@ -390,7 +390,7 @@ function showPageToast(message, type = 'info') {
       if (el.parentNode) el.remove();
       if (pageToastEl === el) pageToastEl = null;
     }, 300);
-  }, 2500);
+  }, durationMs);
 }
 
 function consumeNotification(notification) {
@@ -399,11 +399,11 @@ function consumeNotification(notification) {
   if (notification.error) {
     showPageToast(notification.error, 'error');
   } else if (notification.keyword && notification.listType) {
-    const label = notification.listType === 'negative' ? 'negative' : 'positive';
+    const label = notification.listType === 'negative' ? 'muted' : 'highlighted';
     showPageToast(
       notification.duplicate
-        ? `"${notification.keyword}" already in ${label} keywords`
-        : `✓ Added "${notification.keyword}" to ${label} keywords`,
+        ? `"${notification.keyword}" is already in ${label} words`
+        : `✓ Added "${notification.keyword}" to ${label} words`,
       notification.duplicate ? 'info' : 'success'
     );
   }
@@ -1302,6 +1302,7 @@ function createToneMenu(dialog, trigger) {
     item.type = 'button';
     item.className = 'magic-reply-dropdown-item';
     item.textContent = tone.label;
+    if (tone.hint) item.title = tone.hint;
     item.setAttribute('role', 'menuitem');
     item.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1379,6 +1380,15 @@ function injectComposerAction(container, mode) {
 // ===================================================================
 //  MAGIC REPLY HANDLER
 // ===================================================================
+
+function showComposerFailure(btn, originalText, err) {
+  const message = err?.message || 'Something went wrong';
+  const needsSetup = /No model selected|No API key saved|Add an API URL/i.test(message);
+  btn.textContent = needsSetup ? '✨ Setup needed' : '✨ Failed';
+  btn.classList.add('failed');
+  showPageToast(message, 'error', 5000);
+  scheduleReset(btn, originalText, 3000);
+}
 
 async function handleMagicReplyClick(btn, dialog, toneId) {
   if (!enabled) return;
@@ -1459,9 +1469,7 @@ async function handleMagicReplyClick(btn, dialog, toneId) {
     scheduleReset(btn, originalText, 2000);
   } catch (err) {
     console.warn('[X Buddy] Magic Reply error:', err);
-    btn.textContent = `✨ Failed — ${err.message || 'Error'}`;
-    btn.classList.add('failed');
-    scheduleReset(btn, originalText, 3000);
+    showComposerFailure(btn, originalText, err);
   } finally {
     btn.disabled = false;
   }
@@ -1553,9 +1561,7 @@ async function handleDraftActionClick(btn, dialog, actionId) {
     scheduleReset(btn, originalText, 2000);
   } catch (err) {
     console.warn(`[X Buddy] ${action.label} error:`, err);
-    btn.textContent = `✨ Failed — ${err.message || 'Error'}`;
-    btn.classList.add('failed');
-    scheduleReset(btn, originalText, 3000);
+    showComposerFailure(btn, originalText, err);
   } finally {
     btn.disabled = false;
   }
@@ -1637,9 +1643,7 @@ async function handleDraftPostClick(btn, container) {
     scheduleReset(btn, originalText, 2000);
   } catch (err) {
     console.warn('[X Buddy] Draft Post error:', err);
-    btn.textContent = `✨ Failed — ${err.message || 'Error'}`;
-    btn.classList.add('failed');
-    scheduleReset(btn, originalText, 3000);
+    showComposerFailure(btn, originalText, err);
   } finally {
     btn.disabled = false;
   }

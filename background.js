@@ -627,14 +627,14 @@ function setupContextMenus() {
 
     chrome.contextMenus.create({
       id: MENU_POSITIVE,
-      title: 'Add "%s" to Positive Keywords',
+      title: 'Highlight "%s" on X',
       contexts: ['selection'],
       documentUrlPatterns,
     }, () => void chrome.runtime.lastError);
 
     chrome.contextMenus.create({
       id: MENU_NEGATIVE,
-      title: 'Add "%s" to Negative Keywords',
+      title: 'Hide posts with "%s" on X',
       contexts: ['selection'],
       documentUrlPatterns,
     }, () => void chrome.runtime.lastError);
