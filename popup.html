@@ -11,6 +11,10 @@
       box-sizing: border-box;
     }
 
+    :root {
+      --xb-border: #2a2d35;
+    }
+
     body {
       width: 340px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -22,7 +26,7 @@
 
     body.tab-mode {
       margin: 24px auto;
-      border: 1px solid #262933;
+      border: 1px solid var(--xb-border);
       border-radius: 12px;
     }
 
@@ -588,6 +592,24 @@
       cursor: not-allowed;
     }
 
+    .btn-import-awaiting {
+      border-color: #00ff41 !important;
+      background: rgba(0, 255, 65, 0.08) !important;
+      color: #00ff41 !important;
+      animation: xb-import-awaiting 1.6s ease-in-out infinite;
+    }
+
+    @keyframes xb-import-awaiting {
+      0%, 100% { box-shadow: 0 0 0 1px rgba(0, 255, 65, 0.2); }
+      50% { box-shadow: 0 0 0 3px rgba(0, 255, 65, 0.45); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn-import-awaiting {
+        animation: none;
+      }
+    }
+
     .collapsible {
       margin-top: 2px;
     }
@@ -1033,6 +1055,12 @@
       <span class="dot" id="llm-dot"></span>
       <span id="llm-label">Checking…</span>
     </button>
+  </div>
+
+  <div class="setup-banner" id="import-handoff-banner" role="status" aria-live="polite" hidden>
+    <span class="setup-text" id="import-handoff-text">Chrome needs one more click in this tab to pick your file.</span>
+    <button class="btn-outline" id="import-handoff-choose-btn" type="button">Choose file</button>
+    <button class="setup-dismiss" id="dismiss-import-handoff-btn" type="button" title="Dismiss" aria-label="Dismiss import reminder">&times;</button>
   </div>
 
   <div class="access-banner" id="access-banner" hidden>

@@ -147,6 +147,10 @@ const grantAccessBtn = document.getElementById('grant-access-btn');
 const aiSetupBanner = document.getElementById('ai-setup-banner');
 const setupAiBtn = document.getElementById('setup-ai-btn');
 const dismissSetupBannerBtn = document.getElementById('dismiss-setup-banner-btn');
+const importHandoffBanner = document.getElementById('import-handoff-banner');
+const importHandoffText = document.getElementById('import-handoff-text');
+const importHandoffChooseBtn = document.getElementById('import-handoff-choose-btn');
+const dismissImportHandoffBtn = document.getElementById('dismiss-import-handoff-btn');
 
 // --- State ---
 let setupBannerDismissed = false;
@@ -164,6 +168,7 @@ let feedRulesEnabled = true;
 let glowColor = DEFAULT_GLOW_COLOR;
 let activeTab = 'feed';
 let pendingImportState = null;
+let importHandoffTarget = '';
 let llmSettings = { ...LLM_DEFAULTS };
 let tonePrompts = {};
 let customTones = [];
@@ -2259,6 +2264,7 @@ function applyMainTabState() {
     if (tab.btn) tab.btn.tabIndex = selected ? 0 : -1;
     if (tab.panel) tab.panel.hidden = !selected;
   }
+  updateImportHandoffVisibility();
 }
 
 async function switchMainTab(tabId, persist = true) {
@@ -2657,8 +2663,66 @@ function readPopupQueryParam(name) {
     return new URLSearchParams(search).get(name) || '';
   }
   const match = search.match(new RegExp(`[?&]${name}=([^&#]*)`));
-  return match ? decodeURIComponent(match[1]) : '';
+  if (!match) return '';
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
 }
+
+function getImportHandoffTarget() {
+  if (readPopupQueryParam('mode') !== 'tab') return '';
+  if (readPopupQueryParam('handoff') !== 'import') return '';
+  const target = readPopupQueryParam('tab');
+  return target === 'voice' || target === 'setup' ? target : '';
+}
+
+function getImportHandoffButton(target) {
+  if (target === 'voice') return voiceRulesImportBtn;
+  if (target === 'setup') return importBtn;
+  return null;
+}
+
+function updateImportHandoffVisibility() {
+  const visible = Boolean(getImportHandoffButton(importHandoffTarget))
+    && importHandoffTarget === activeTab;
+  if (importHandoffBanner) importHandoffBanner.hidden = !visible;
+  voiceRulesImportBtn?.classList.toggle('btn-import-awaiting', visible && importHandoffTarget === 'voice');
+  importBtn?.classList.toggle('btn-import-awaiting', visible && importHandoffTarget === 'setup');
+}
+
+function applyImportHandoff(target) {
+  importHandoffTarget = target;
+  if (importHandoffText && target) {
+    importHandoffText.textContent = target === 'voice'
+      ? 'Chrome needs one more click in this tab to choose your .md or .txt file.'
+      : 'Chrome needs one more click in this tab to choose your backup file.';
+  }
+  if (target === 'voice') {
+    // The rules Import button lives in a collapsed <details>; reveal it so
+    // the highlighted button the banner points at is actually visible.
+    const details = voiceRulesImportBtn?.closest?.('details');
+    if (details) details.open = true;
+  }
+  updateImportHandoffVisibility();
+}
+
+function clearImportHandoff() {
+  importHandoffTarget = '';
+  updateImportHandoffVisibility();
+}
+
+function chooseImportHandoffFile() {
+  const target = importHandoffTarget;
+  if (!target) return;
+  clearImportHandoff();
+  if (target === 'voice') voiceRulesImportInput.click();
+  else if (target === 'setup') importInput.click();
+}
+
+importHandoffChooseBtn?.addEventListener('click', chooseImportHandoffFile);
+dismissImportHandoffBtn?.addEventListener('click', clearImportHandoff);
 
 function isRunningInTab() {
   if (readPopupQueryParam('mode') === 'tab') return Promise.resolve(true);
@@ -2680,7 +2744,9 @@ function openPopupInTabForImport(tabId) {
   if (typeof chrome?.tabs?.create !== 'function' || typeof chrome?.runtime?.getURL !== 'function') {
     return false;
   }
-  const url = chrome.runtime.getURL(`popup.html?mode=tab&tab=${encodeURIComponent(tabId)}`);
+  const url = chrome.runtime.getURL(
+    `popup.html?mode=tab&tab=${encodeURIComponent(tabId)}&handoff=import`
+  );
   chrome.tabs.create({ url });
   return true;
 }
@@ -2689,6 +2755,7 @@ voiceRulesImportBtn.addEventListener('click', () => {
   // Chrome closes toolbar popups when a native file picker steals focus.
   // Open this page in a regular tab first so the file selection completes.
   if (!isTabMode && openPopupInTabForImport('voice')) return;
+  if (importHandoffTarget === 'voice') clearImportHandoff();
   voiceRulesImportInput.click();
 });
 voiceRulesImportInput.addEventListener('change', handleRulesImportFile);
@@ -2723,6 +2790,7 @@ for (const [tabEl, tabName] of [[examplesTabPost, 'post'], [examplesTabReply, 'r
 exportBtn.addEventListener('click', exportConfig);
 importBtn.addEventListener('click', () => {
   if (!isTabMode && openPopupInTabForImport('setup')) return;
+  if (importHandoffTarget === 'setup') clearImportHandoff();
   importInput.click();
 });
 importInput.addEventListener('change', handleImportFile);
@@ -2747,6 +2815,7 @@ importConfirmCancelBtn?.addEventListener('click', () => {
   if (['feed', 'voice', 'setup'].includes(initialTab)) {
     activeTab = initialTab;
   }
+  applyImportHandoff(getImportHandoffTarget());
   await loadVoiceSettings();
   await loadToneSettings();
   populateVoiceStyleSelects();

@@ -131,6 +131,8 @@ Matching posts use the new color immediately, and the choice survives reloads.
 2. Click **Export All** to download `xbuddy-config.json`
 3. On another browser, click **Import** and pick that file (if you already have settings saved, confirm **Replace settings**)
 
+Chrome closes the toolbar popup when a file picker opens, so **Import** first opens this page in a tab. That tab shows a banner with a **Choose file** button and highlights the Import button; click either one to choose your file. The same handoff happens for **Import .md/.txt** on the **Voice & AI** tab.
+
 A full config restore replaces the current keyword lists, toggles, glow color, feed rules, reply length, Persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, and tone instructions, and updates the non-secret LLM settings (provider, API URL, model, and generation options). A custom tone whose name matches a built-in tone is folded into that built-in instead of producing a duplicate button. **API keys are never included in exports or imports.** Older files that contain only `positive` and/or `negative` arrays are merged into the current lists instead of replacing them. Version 5 configs still import: their `voice` value becomes your Persona, the rest of your voice settings are left alone, and custom tones already on this browser are kept. Version 6 files import everything except the favorite emoji list, which is left as it is on this browser; version 7 files include it. Version 8 files add the selected LLM provider; an older file maps its API URL to Local (localhost) or Custom (anything else).
 
 ### Add a keyword from the page
@@ -210,7 +212,7 @@ The built-in Persona is a starter you can keep or replace. It is deliberately ge
 
 **Learn Voice from My Posts** is the fast way to start: paste 5 to 10 of your own posts or replies, click **Generate Voice from My Tweets**, and your AI suggests a Writing Voice and style. Review the result, then click **Save Voice**. It needs a saved model, and the samples go to the provider you selected.
 
-**Writing Rules (Advanced)** holds the longer rule text for power users. Turn **Avoid AI clichés and filler** off to send only your Writing Voice and style; formatting cleanup still runs. **Import .md/.txt** loads a rules file (frontmatter is removed), and **Restore Default** brings the starter rules back.
+**Writing Rules (Advanced)** holds the longer rule text for power users. Turn **Avoid AI clichés and filler** off to send only your Writing Voice and style; formatting cleanup still runs. **Import .md/.txt** loads a rules file (frontmatter is removed), and **Restore Default** brings the starter rules back. Like **Import** on the **Setup** tab, it opens this page in a tab first; use the banner's **Choose file** button or the highlighted Import button to choose the file.
 
 An old single Writing Voice is handled automatically: a saved unedited default upgrades to the new Persona and rules, and a hand-edited voice is kept as your Persona. An unedited saved rules set, example set, or tone instruction also upgrades, while anything you wrote yourself is kept. Review the result after upgrading and trim anything that no longer fits.
 
@@ -275,6 +277,7 @@ Each tone's instruction is saved separately and added after your Persona and rul
 | Right-click menu is missing | Reload the extension at `chrome://extensions`. Chrome creates the menus on install and startup, so a fresh reload or browser restart picks them up. |
 | Features disappear after an extension update | X Buddy normally refreshes an open X tab to bring the new build in. A tab with an unsent draft is left alone; finish or clear the draft, then switch away and back, or refresh x.com. |
 | Import says **Invalid config file** | Use a file created by **Export All**. Import accepts X Buddy version 1 through 8 configs, or older files with `positive` and/or `negative` arrays. |
+| Import opened a new tab | Chrome closes the toolbar popup when a file picker opens, so Import opens this page in a tab. Click **Choose file** in the banner (or the highlighted Import button) to choose your file. |
 
 ## What's new in 1.9.0
 

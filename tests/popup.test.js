@@ -22,10 +22,14 @@ globalThis.__popup = {
   resetConfirmArm,
   importFullConfig,
   updateToneEditor,
+  readPopupQueryParam,
+  getImportHandoffTarget,
   getState: () => ({
     activeTab,
     setupBannerDismissed,
     keywords,
+    isTabMode,
+    importHandoffTarget,
   }),
   getElements: () => ({
     mainTabFeed,
@@ -36,21 +40,30 @@ globalThis.__popup = {
     tabPanelSetup,
     aiSetupBanner,
     deleteToneBtn,
+    importHandoffBanner,
+    importHandoffText,
+    importHandoffChooseBtn,
+    dismissImportHandoffBtn,
+    voiceRulesImportBtn,
+    voiceRulesImportInput,
+    importBtn,
+    importInput,
   }),
 };
 `;
 
-function createPopup({ storage = {} } = {}) {
+function createPopup({ storage = {}, search = '', supportsUrlSearchParams = true } = {}) {
   const dom = createFakeDom();
   const fakeChrome = createFakeChrome({ storage });
   const context = vm.createContext(createVmContext({
     ...dom.globals,
     chrome: fakeChrome.chrome,
+    URLSearchParams: supportsUrlSearchParams ? URLSearchParams : undefined,
     setTimeout: dom.timers.setTimeout,
     clearTimeout: dom.timers.clearTimeout,
     setInterval: dom.timers.setInterval,
     clearInterval: dom.timers.clearInterval,
-    location: { href: 'chrome-extension://test/popup.html' },
+    location: { href: `chrome-extension://test/popup.html${search}`, search },
   }));
 
   vm.runInContext(sharedSource, context, { filename: 'shared.js' });
@@ -207,4 +220,119 @@ test('a config import does not dismiss an undismissed AI setup banner', async ()
   assert.equal(env.popup.getState().setupBannerDismissed, false);
   assert.equal(env.elements.aiSetupBanner.hidden, false);
   assert.equal(flattenSetCalls(env.setCalls).includes('xbBuddySetupBannerDismissed'), false);
+});
+
+test('readPopupQueryParam decodes the popup handoff parameters', async () => {
+  const search = '?mode=tab&tab=voice&handoff=import&label=voice%20rules&bad=%E0%A4%A';
+  for (const supportsUrlSearchParams of [true, false]) {
+    const env = createPopup({ search, supportsUrlSearchParams });
+    await settle();
+
+    assert.equal(env.popup.readPopupQueryParam('mode'), 'tab');
+    assert.equal(env.popup.readPopupQueryParam('tab'), 'voice');
+    assert.equal(env.popup.readPopupQueryParam('handoff'), 'import');
+    assert.equal(env.popup.readPopupQueryParam('label'), 'voice rules');
+    assert.equal(env.popup.readPopupQueryParam('missing'), '');
+    assert.equal(env.popup.readPopupQueryParam('tab'), 'voice');
+    assert.equal(typeof env.popup.readPopupQueryParam('bad'), 'string');
+  }
+});
+
+test('the import handoff highlights the target Import button until it is clicked', async () => {
+  const env = createPopup({ search: '?mode=tab&tab=voice&handoff=import' });
+  await settle();
+
+  const { popup, elements, document } = env;
+  assert.equal(popup.getState().isTabMode, true);
+  assert.equal(document.body.classList.contains('tab-mode'), true);
+  assert.equal(popup.getImportHandoffTarget(), 'voice');
+  assert.equal(popup.getState().importHandoffTarget, 'voice');
+  assert.equal(elements.importHandoffBanner.hidden, false);
+  assert.match(elements.importHandoffText.textContent, /\.md or \.txt/);
+  assert.equal(elements.voiceRulesImportBtn.classList.contains('btn-import-awaiting'), true);
+  assert.equal(elements.importBtn.classList.contains('btn-import-awaiting'), false);
+
+  elements.voiceRulesImportBtn.click();
+  assert.equal(popup.getState().importHandoffTarget, '');
+  assert.equal(elements.importHandoffBanner.hidden, true);
+  assert.equal(elements.voiceRulesImportBtn.classList.contains('btn-import-awaiting'), false);
+});
+
+test('the import handoff Choose file button opens the matching picker', async () => {
+  const voiceEnv = createPopup({ search: '?mode=tab&tab=voice&handoff=import' });
+  await settle();
+  let voiceInputClicks = 0;
+  voiceEnv.elements.voiceRulesImportInput.addEventListener('click', () => {
+    voiceInputClicks += 1;
+  });
+
+  voiceEnv.elements.importHandoffChooseBtn.click();
+  assert.equal(voiceInputClicks, 1);
+  assert.equal(voiceEnv.popup.getState().importHandoffTarget, '');
+  assert.equal(voiceEnv.elements.importHandoffBanner.hidden, true);
+
+  const setupEnv = createPopup({ search: '?mode=tab&tab=setup&handoff=import' });
+  await settle();
+  let setupInputClicks = 0;
+  setupEnv.elements.importInput.addEventListener('click', () => {
+    setupInputClicks += 1;
+  });
+
+  setupEnv.elements.importHandoffChooseBtn.click();
+  assert.equal(setupInputClicks, 1);
+  assert.equal(setupEnv.popup.getState().importHandoffTarget, '');
+  assert.equal(setupEnv.elements.importHandoffBanner.hidden, true);
+});
+
+test('the import handoff banner follows the target tab and can be dismissed', async () => {
+  const env = createPopup({ search: '?mode=tab&tab=setup&handoff=import' });
+  await settle();
+
+  const { popup, elements } = env;
+  assert.equal(popup.getState().importHandoffTarget, 'setup');
+  assert.equal(elements.importHandoffBanner.hidden, false);
+  assert.equal(elements.importBtn.classList.contains('btn-import-awaiting'), true);
+  assert.equal(elements.voiceRulesImportBtn.classList.contains('btn-import-awaiting'), false);
+
+  await popup.switchMainTab('feed');
+  assert.equal(elements.importHandoffBanner.hidden, true);
+  assert.equal(elements.importBtn.classList.contains('btn-import-awaiting'), false);
+
+  await popup.switchMainTab('setup');
+  assert.equal(elements.importHandoffBanner.hidden, false);
+  assert.equal(elements.importBtn.classList.contains('btn-import-awaiting'), true);
+
+  elements.dismissImportHandoffBtn.click();
+  assert.equal(popup.getState().importHandoffTarget, '');
+  assert.equal(elements.importHandoffBanner.hidden, true);
+  assert.equal(elements.importBtn.classList.contains('btn-import-awaiting'), false);
+});
+
+test('a missing or invalid tab query leaves the saved tab selected', async () => {
+  const cases = [
+    { search: '?mode=tab&handoff=import', storage: { xbBuddyActiveTab: 'voice' }, expected: 'voice' },
+    { search: '?mode=tab&tab=bogus&handoff=import', storage: { xbBuddyActiveTab: 'setup' }, expected: 'setup' },
+    { search: '?mode=tab&tab=&handoff=import', storage: {}, expected: 'feed' },
+  ];
+
+  for (const { search, storage, expected } of cases) {
+    const env = createPopup({ search, storage });
+    await settle();
+    assert.equal(env.popup.getState().activeTab, expected, search);
+    assert.equal(env.popup.getState().importHandoffTarget, '');
+    assert.equal(env.elements.importHandoffBanner.hidden, true);
+  }
+});
+
+test('a valid tab query overrides the saved tab', async () => {
+  const env = createPopup({
+    storage: { xbBuddyActiveTab: 'feed' },
+    search: '?mode=tab&tab=setup&handoff=import',
+  });
+  await settle();
+
+  assert.equal(env.popup.getState().activeTab, 'setup');
+  assert.equal(env.elements.tabPanelSetup.hidden, false);
+  assert.equal(env.elements.tabPanelFeed.hidden, true);
+  assert.equal(env.elements.mainTabSetup.getAttribute('aria-selected'), 'true');
 });
