@@ -2648,7 +2648,49 @@ favoriteEmojiInput.addEventListener('input', () => setVoiceFeedback(''));
 
 voiceRulesSaveBtn.addEventListener('click', saveRules);
 voiceRulesRestoreBtn.addEventListener('click', restoreRules);
-voiceRulesImportBtn.addEventListener('click', () => voiceRulesImportInput.click());
+function readPopupQueryParam(name) {
+  const search = typeof location !== 'undefined' && typeof location.search === 'string'
+    ? location.search
+    : '';
+  if (!search) return '';
+  if (typeof URLSearchParams === 'function') {
+    return new URLSearchParams(search).get(name) || '';
+  }
+  const match = search.match(new RegExp(`[?&]${name}=([^&#]*)`));
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
+function isRunningInTab() {
+  if (readPopupQueryParam('mode') === 'tab') return Promise.resolve(true);
+  if (typeof chrome?.tabs?.getCurrent === 'function') {
+    return new Promise((resolve) => {
+      try {
+        chrome.tabs.getCurrent((tab) => resolve(Boolean(tab)));
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+  return Promise.resolve(false);
+}
+
+let isTabMode = readPopupQueryParam('mode') === 'tab';
+
+function openPopupInTabForImport(tabId) {
+  if (typeof chrome?.tabs?.create !== 'function' || typeof chrome?.runtime?.getURL !== 'function') {
+    return false;
+  }
+  const url = chrome.runtime.getURL(`popup.html?mode=tab&tab=${encodeURIComponent(tabId)}`);
+  chrome.tabs.create({ url });
+  return true;
+}
+
+voiceRulesImportBtn.addEventListener('click', () => {
+  // Chrome closes toolbar popups when a native file picker steals focus.
+  // Open this page in a regular tab first so the file selection completes.
+  if (!isTabMode && openPopupInTabForImport('voice')) return;
+  voiceRulesImportInput.click();
+});
 voiceRulesImportInput.addEventListener('change', handleRulesImportFile);
 voiceRulesInput.addEventListener('input', () => {
   setRulesFeedback('');
@@ -2679,7 +2721,10 @@ for (const [tabEl, tabName] of [[examplesTabPost, 'post'], [examplesTabReply, 'r
 }
 
 exportBtn.addEventListener('click', exportConfig);
-importBtn.addEventListener('click', () => importInput.click());
+importBtn.addEventListener('click', () => {
+  if (!isTabMode && openPopupInTabForImport('setup')) return;
+  importInput.click();
+});
 importInput.addEventListener('change', handleImportFile);
 importConfirmApplyBtn?.addEventListener('click', async () => {
   if (!pendingImportState) return;
@@ -2693,7 +2738,15 @@ importConfirmCancelBtn?.addEventListener('click', () => {
 
 // --- Init ---
 (async function init() {
+  isTabMode = await isRunningInTab();
+  if (isTabMode && document.body?.classList) {
+    document.body.classList.add('tab-mode');
+  }
   await loadState();
+  const initialTab = readPopupQueryParam('tab');
+  if (['feed', 'voice', 'setup'].includes(initialTab)) {
+    activeTab = initialTab;
+  }
   await loadVoiceSettings();
   await loadToneSettings();
   populateVoiceStyleSelects();
