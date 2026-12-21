@@ -21,6 +21,13 @@ globalThis.__content = {
   removeNudgeBar,
   handleNudgeUndo,
   openDraftPrompt,
+  findComposerEditor,
+  findComposerContainer,
+  getSendButton,
+  getComposerMode,
+  readComposerText,
+  extractPostBodyText,
+  insertTextIntoComposer,
   getNudgeBar: () => nudgeBar,
   getDraftPrompt: () => draftPromptEl,
   setInsertText: (fn) => { insertTextIntoComposer = fn; },
@@ -28,8 +35,9 @@ globalThis.__content = {
 };
 `;
 
-function createContent() {
+function createContent({ href = 'https://example.com/not-x' } = {}) {
   const dom = createFakeDom();
+  const location = new URL(href);
   const chrome = {
     runtime: {
       onMessage: { addListener() {} },
@@ -51,7 +59,11 @@ function createContent() {
     clearTimeout: dom.timers.clearTimeout,
     setInterval: dom.timers.setInterval,
     clearInterval: dom.timers.clearInterval,
-    location: { href: 'https://example.com/not-x' },
+    location: {
+      href: location.href,
+      pathname: location.pathname,
+      search: location.search,
+    },
   }));
 
   vm.runInContext(sharedSource, context, { filename: 'shared.js' });
@@ -169,4 +181,91 @@ test('Escape inside the draft prompt input dismisses the same popover', () => {
   assert.equal(env.content.getDraftPrompt(), null);
   assert.equal(env.document.body.querySelector('.xb-draft-prompt'), null);
   assert.equal(env.document.activeElement, button);
+});
+
+function makeTextareaComposer(document, { label = null, sendText = 'Reply' } = {}) {
+  const container = document.createElement('form');
+  const textarea = document.createElement('textarea');
+  if (label) textarea.setAttribute('aria-label', label);
+  container.appendChild(textarea);
+
+  const send = document.createElement('button');
+  send.textContent = sendText;
+  container.appendChild(send);
+  document.body.appendChild(container);
+
+  return { container, textarea, send };
+}
+
+test('the new X textarea composer is detected and classified by its send button', () => {
+  const env = createContent({ href: 'https://x.com/home' });
+
+  const reply = makeTextareaComposer(env.document, {
+    label: 'Post your reply',
+    sendText: 'Reply',
+  });
+  assert.equal(env.content.findComposerEditor(reply.container), reply.textarea);
+  assert.equal(env.content.findComposerContainer(reply.textarea), reply.container);
+  assert.equal(env.content.getSendButton(reply.container), reply.send);
+  assert.equal(env.content.getComposerMode(reply.container, { isDialog: true }), 'reply');
+
+  const post = makeTextareaComposer(env.document, {
+    label: "What's happening?",
+    sendText: 'Post',
+  });
+  assert.equal(env.content.getComposerMode(post.container), 'post');
+});
+
+test('a localized textarea composer is found through its form send button', () => {
+  const env = createContent({ href: 'https://x.com/home' });
+  const { container, textarea, send } = makeTextareaComposer(env.document, { sendText: 'Reply' });
+
+  assert.equal(env.content.findComposerEditor(container), textarea);
+  assert.equal(env.content.getSendButton(container), send);
+  assert.equal(env.content.getComposerMode(container, { isDialog: true }), 'reply');
+});
+
+test('readComposerText handles textarea values and legacy Draft text', () => {
+  const env = createContent();
+  const textarea = env.document.createElement('textarea');
+  textarea.value = '  hello draft  ';
+  assert.equal(env.content.readComposerText(textarea), 'hello draft');
+
+  const editor = env.document.createElement('div');
+  editor.setAttribute('contenteditable', 'true');
+  const textNode = env.document.createElement('div');
+  textNode.setAttribute('data-text', 'true');
+  textNode.textContent = 'legacy draft';
+  editor.appendChild(textNode);
+  assert.equal(env.content.readComposerText(editor), 'legacy draft');
+});
+
+test('insertTextIntoComposer sets a textarea value and fires an input event', async () => {
+  const env = createContent();
+  const textarea = env.document.createElement('textarea');
+  env.document.body.appendChild(textarea);
+  let inputEvents = 0;
+  textarea.addEventListener('input', () => { inputEvents += 1; });
+
+  const pending = env.content.insertTextIntoComposer(textarea, 'hello there');
+  await new Promise((resolve) => setImmediate(resolve));
+  env.timers.runAll();
+
+  assert.equal(await pending, true);
+  assert.equal(textarea.value, 'hello there');
+  assert.equal(inputEvents, 1);
+});
+
+test('extractPostBodyText reads the 2026 tweet body without a testid', () => {
+  const env = createContent();
+  const article = env.document.createElement('article');
+  const body = env.document.createElement('div');
+  body.setAttribute('dir', 'auto');
+  body.className = 'whitespace-pre-wrap';
+  body.textContent = 'New layout tweet';
+  article.appendChild(body);
+
+  const extracted = env.content.extractPostBodyText(article);
+  assert.equal(extracted.text, 'New layout tweet');
+  assert.equal(extracted.fromBody, true);
 });

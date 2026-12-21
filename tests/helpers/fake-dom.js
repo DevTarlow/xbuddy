@@ -72,12 +72,13 @@ function matchesSimple(element, selector) {
 function matchesSelector(element, selector) {
   const trimmed = selector.trim();
   if (!trimmed) return false;
-  if (trimmed.includes(',')) {
-    return trimmed.split(',').some((part) => matchesSelector(element, part.trim()));
+  const groups = splitTopLevel(trimmed, (ch) => ch === ',');
+  if (groups.length > 1) {
+    return groups.some((part) => matchesSelector(element, part.trim()));
   }
 
   // Descendant combinators only; the tests never need child or sibling ones.
-  const parts = trimmed.split(/\s+/);
+  const parts = splitTopLevel(trimmed, (ch) => /\s/.test(ch));
   if (!matchesSimple(element, parts[parts.length - 1])) return false;
   let ancestor = element.parentNode;
   let index = parts.length - 2;
@@ -86,6 +87,28 @@ function matchesSelector(element, selector) {
     ancestor = ancestor.parentNode;
   }
   return index < 0;
+}
+
+// Split on a delimiter only outside [...] attribute selectors, so a space or
+// comma inside an attribute value (for example aria-label="Post your reply")
+// is not mistaken for a combinator.
+function splitTopLevel(selector, isDelimiter) {
+  const parts = [];
+  let current = '';
+  let depth = 0;
+  for (const ch of selector) {
+    if (ch === '[') depth += 1;
+    else if (ch === ']') depth = Math.max(0, depth - 1);
+
+    if (depth === 0 && isDelimiter(ch)) {
+      if (current.trim()) parts.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
 }
 
 class FakeElement {

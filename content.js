@@ -58,6 +58,27 @@ const DIALOG_SELECTORS = [
   '[data-testid="sheetDialog"]',
 ];
 
+// X's 2026 composer is a real <textarea> (no data-testid, no Draft.js
+// contenteditable), while older builds still use the contenteditable editor.
+// The labels cover the current English UI; findComposerEditor() also has a
+// localized fallback for an unlabelled textarea inside a composer form.
+const COMPOSER_EDITOR_SELECTORS = [
+  'div[contenteditable="true"]',
+  'textarea[aria-label="Post your reply"]',
+  'textarea[aria-label="What\'s happening?"]',
+  'textarea[placeholder="Post your reply"]',
+  'textarea[placeholder="What\'s happening?"]',
+];
+const COMPOSER_EDITOR_SELECTOR = COMPOSER_EDITOR_SELECTORS.join(', ');
+
+// The 2026 timeline build no longer exposes data-testid="tweetText". Its tweet
+// body uses Tailwind's whitespace-pre-wrap utility with dir="auto".
+const TWEET_TEXT_SELECTORS = [
+  '[data-testid="tweetText"]',
+  '[dir="auto"].whitespace-pre-wrap',
+];
+const TWEET_TEXT_SELECTOR = TWEET_TEXT_SELECTORS.join(', ');
+
 // --- State ---
 let keywordList = [];                  // positive keywords, original casing
 let negativeKeywordList = [];          // negative keywords, original casing
@@ -471,8 +492,8 @@ function startMutationObserver() {
       for (const node of m.addedNodes) {
         if (node.nodeType !== 1) continue;
         if (node.matches?.(postSelectorAll) ||
-            node.matches?.('[data-testid="tweetText"]') ||
-            node.querySelector?.(`${postSelectorAll}, [data-testid="tweetText"]`)) {
+            node.matches?.(TWEET_TEXT_SELECTOR) ||
+            node.querySelector?.(`${postSelectorAll}, ${TWEET_TEXT_SELECTOR}`)) {
           return true;
         }
       }
@@ -597,8 +618,8 @@ function scanAllPosts() {
     processPost(el);
   }
 
-  // Fallback: tweetText elements outside known containers
-  const postTextNodes = document.querySelectorAll('[data-testid="tweetText"]');
+  // Fallback: tweet-text elements outside known containers
+  const postTextNodes = document.querySelectorAll(TWEET_TEXT_SELECTOR);
   for (const textNode of postTextNodes) {
     if (textNode.closest(`[${PROCESSED_ATTR}]`)) continue;
 
@@ -646,7 +667,7 @@ function findKeywordMatch(text, list) {
 function extractPostBodyText(container) {
   // Extract text content — try multiple strategies
   let postText = '';
-  const textEl = container.querySelector('[data-testid="tweetText"]');
+  const textEl = container.querySelector(TWEET_TEXT_SELECTOR);
   if (textEl) {
     postText = textEl.textContent || '';
   }
@@ -674,7 +695,7 @@ function getHideTarget(container) {
 
   // Hide the whole timeline cell so no empty row is left behind.
   const cell = post.closest('div[data-testid="cellInnerDiv"]');
-  if (cell && !cell.querySelector('div[contenteditable="true"]')) return cell;
+  if (cell && !cell.querySelector(COMPOSER_EDITOR_SELECTOR)) return cell;
   return post;
 }
 
@@ -1032,10 +1053,57 @@ function applyRuleResult(container, metrics) {
 //  Reply surfaces get Magic Reply; new-post surfaces get Draft Post.
 // ===================================================================
 
+function findTweetTextIn(container) {
+  if (!container || typeof container.querySelector !== 'function') return '';
+  const el = container.querySelector(TWEET_TEXT_SELECTOR);
+  return (el?.textContent || '').trim();
+}
+
+function isComposerTextControl(node) {
+  const tag = node?.tagName;
+  return tag === 'TEXTAREA' || tag === 'INPUT';
+}
+
+// Return the editable node for a composer. New X uses a real <textarea>;
+// older X uses a Draft.js contenteditable. The localized fallback looks for a
+// textarea inside a form that also holds a Reply/Post send button.
+function findComposerEditor(container) {
+  if (!container || typeof container.querySelector !== 'function') return null;
+
+  const known = container.querySelector(COMPOSER_EDITOR_SELECTOR);
+  if (known) return known;
+
+  for (const editor of container.querySelectorAll('textarea')) {
+    if (editor.closest('.xb-draft-prompt, .xb-nudge-bar')) continue;
+    const form = editor.closest('form');
+    if (form && findSendButtonWithin(form)) return editor;
+  }
+  return null;
+}
+
+// New X keeps the editor and send button in a <form>. Older builds use a
+// contenteditable without a form, so fall back to walking up a few levels.
+function findComposerContainer(editor) {
+  if (!editor) return null;
+
+  const form = editor.closest('form');
+  if (form && getSendButton(form)) return form;
+
+  let container = editor;
+  for (let i = 0; i < 12; i++) {
+    const parent = container.parentElement;
+    if (!parent || parent === document.body) break;
+    if (parent.matches('main, [role="main"], [data-testid="primaryColumn"]')) break;
+    container = parent;
+    if (getSendButton(container)) return container;
+  }
+  return null;
+}
+
 // Prefer the send button's own label: it distinguishes a reply from a new post
 // even when a quote or reply modal embeds another tweet's text.
 function getComposerMode(container, { isDialog = false } = {}) {
-  if (!container.querySelector('div[contenteditable="true"]')) return null;
+  if (!findComposerEditor(container)) return null;
 
   const sendButton = getSendButton(container);
   if (!sendButton) return null;
@@ -1048,7 +1116,8 @@ function getComposerMode(container, { isDialog = false } = {}) {
     isDialog,
     hasReplyContext: Boolean(
       container.querySelector('[data-testid="reply"]')
-      || container.querySelector('[data-testid="tweetText"]')
+      || findTweetTextIn(container)
+      || container.querySelector('article, [role="article"]')
     ),
   });
 }
@@ -1117,34 +1186,24 @@ function scanAllDialogs() {
 // ===================================================================
 //  INLINE COMPOSER SCANNING
 //  X's tweet detail page shows the reply composer inline (not in a dialog),
-//  and the home/profile "Post" box is also an inline contenteditable.
+//  and the home/profile "Post" box is also inline.
 // ===================================================================
 
 function scanInlineComposers() {
   if (!enabled) return;
-  // DM composers use contenteditables too, but they are not tweet surfaces.
+  // DM composers are not tweet surfaces.
   if (/\/messages(?:\/|$)/.test(location.pathname) || /\/i\/chat/.test(location.pathname)) return;
 
-  const textareas = document.querySelectorAll('div[contenteditable="true"]');
-  for (const textarea of textareas) {
+  // Scan every editable candidate so the form/button check can handle a
+  // localized textarea whose aria-label is not in the English selector list.
+  const editors = document.querySelectorAll('div[contenteditable="true"], textarea');
+  for (const editor of editors) {
     // Skip if inside a dialog (handled by scanAllDialogs)
-    if (textarea.closest('div[role="dialog"], [data-testid="sheetDialog"]')) continue;
-    // Skip contenteditable elements outside the main tweet area (bio, lists, DMs)
-    if (!textarea.closest('[data-testid="primaryColumn"], [data-testid="cellInnerDiv"]')) continue;
+    if (editor.closest('div[role="dialog"], [data-testid="sheetDialog"]')) continue;
+    if (editor.closest('.xb-draft-prompt, .xb-nudge-bar')) continue;
 
-    // Walk up to find a container with a send button.
-    let container = textarea;
-    let found = false;
-    for (let i = 0; i < 6; i++) {
-      const parent = container.parentElement;
-      if (!parent || parent === document.body) break;
-      container = parent;
-      if (getSendButton(container)) {
-        found = true;
-        break;
-      }
-    }
-    if (!found) continue;
+    const container = findComposerContainer(editor);
+    if (!container) continue;
 
     const mode = getComposerMode(container);
     if (!mode) continue;
@@ -1295,7 +1354,7 @@ const DRAFT_ACTIONS = [
 
 function createToneMenu(dialog, trigger) {
   const rect = trigger.getBoundingClientRect();
-  const textarea = dialog.querySelector('div[contenteditable="true"]');
+  const textarea = findComposerEditor(dialog);
   const hasDraft = Boolean(textarea && readComposerText(textarea));
 
   const menu = document.createElement('div');
@@ -1373,28 +1432,34 @@ function createToneMenu(dialog, trigger) {
 
 const SEND_BUTTON_SELECTOR = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
 const SEND_BUTTON_FALLBACK = 'button[aria-label="Reply"], button[aria-label="Post"]';
+const SEND_BUTTON_TEXT = /^(?:reply|post)$/i;
 
-function getSendButton(container) {
+function findSendButtonWithin(container) {
   const direct = container.querySelector(SEND_BUTTON_SELECTOR);
   if (direct) return direct;
 
-  // Without the testids, walk up from the editor so a quoted tweet's action
-  // bar cannot be mistaken for the composer's send button.
-  let node = container.querySelector('div[contenteditable="true"]');
-  for (let i = 0; node && i < 8; i++) {
-    const parent = node.parentElement;
-    if (!parent || parent === document.body) break;
-    const button = parent.querySelector(SEND_BUTTON_SELECTOR)
-      || parent.querySelector(SEND_BUTTON_FALLBACK);
-    if (button) return button;
-    node = parent;
+  const labelled = container.querySelector(SEND_BUTTON_FALLBACK);
+  if (labelled) return labelled;
+
+  // New X has no testid or aria-label on the send button. It is a normal
+  // <button> whose only text is Reply or Post. Require the label, when
+  // present, to agree so a "Schedule post" or engagement button cannot match.
+  for (const button of container.querySelectorAll('button')) {
+    if (button.getAttribute('aria-haspopup') === 'menu') continue;
+    const aria = (button.getAttribute('aria-label') || '').trim();
+    if (aria && !SEND_BUTTON_TEXT.test(aria)) continue;
+    if (SEND_BUTTON_TEXT.test((button.textContent || '').trim())) return button;
   }
 
   return null;
 }
 
+function getSendButton(container) {
+  return findSendButtonWithin(container);
+}
+
 function injectComposerAction(container, mode) {
-  const textarea = container.querySelector('div[contenteditable="true"]');
+  const textarea = findComposerEditor(container);
   if (!textarea) return false;
 
   const wrapper = createComposerActionWrapper(container, mode);
@@ -1447,9 +1512,7 @@ async function handleMagicReplyClick(btn, dialog, toneId) {
   // dialog); otherwise use the tweet that precedes an inline composer. The
   // generic text walker is last because a composer container also contains
   // UI labels ("Reply", counts) that are not post content.
-  let postText = '';
-  const directText = dialog.querySelector('[data-testid="tweetText"]');
-  if (directText) postText = (directText.textContent || '').trim();
+  let postText = findTweetTextIn(dialog);
   if (!postText) postText = findTweetTextBefore(dialog);
   if (!postText) postText = extractPostText(dialog);
 
@@ -1481,15 +1544,15 @@ async function handleMagicReplyClick(btn, dialog, toneId) {
     }
 
     // 4. Find or activate the reply textarea
-    let textarea = dialog.querySelector('div[contenteditable="true"]');
+    let textarea = findComposerEditor(dialog);
 
     if (!textarea) {
       // Auto-click the reply button to open composer
       const replyBtn = dialog.querySelector('[data-testid="reply"]');
       if (replyBtn) {
         replyBtn.click();
-        // Wait briefly for the contenteditable to appear
-        textarea = await waitForContentEditable(dialog, 2000);
+        // Wait briefly for the composer to appear
+        textarea = await waitForComposerEditor(dialog, 2000);
       }
     }
 
@@ -1532,7 +1595,7 @@ async function handleDraftActionClick(btn, dialog, actionId) {
   }
 
   const originalText = btn.textContent;
-  const textarea = dialog.querySelector('div[contenteditable="true"]');
+  const textarea = findComposerEditor(dialog);
   const draft = textarea ? readComposerText(textarea) : '';
 
   if (!draft) {
@@ -1582,7 +1645,7 @@ async function handleDraftActionClick(btn, dialog, actionId) {
     }
 
     // React may have replaced the composer while the request was in flight.
-    const current = dialog.querySelector('div[contenteditable="true"]') || textarea;
+    const current = findComposerEditor(dialog) || textarea;
     if (!current.isConnected) throw new Error('Composer closed — try again');
 
     const filled = await insertTextIntoComposer(current, resultText);
@@ -1610,6 +1673,8 @@ async function handleDraftActionClick(btn, dialog, actionId) {
 }
 
 function readComposerText(textarea) {
+  if (!textarea) return '';
+  if (isComposerTextControl(textarea)) return (textarea.value || '').trim();
   const textNode = textarea.querySelector('[data-text="true"]') || textarea;
   return (textNode.innerText || textNode.textContent || '').trim();
 }
@@ -1618,8 +1683,7 @@ function readComposerText(textarea) {
 // extractPostText() fallback can pick up dialog UI labels, which would confuse a
 // rewrite, so it is intentionally not used here.
 function findReplyContextText(dialog) {
-  const directText = dialog.querySelector('[data-testid="tweetText"]');
-  const direct = (directText?.textContent || '').trim();
+  const direct = findTweetTextIn(dialog);
   if (direct) return direct;
   return findTweetTextBefore(dialog).trim();
 }
@@ -1785,7 +1849,7 @@ async function handleDraftPostClick(btn, container) {
   }
 
   const originalText = '✨ Draft Post';
-  const textarea = container.querySelector('div[contenteditable="true"]');
+  const textarea = findComposerEditor(container);
   if (!textarea) {
     btn.textContent = '✨ Composer not found';
     btn.classList.add('failed');
@@ -1807,7 +1871,7 @@ async function handleDraftPostClick(btn, container) {
 
 async function runDraftPost(btn, container, note, previousText) {
   const originalText = '✨ Draft Post';
-  let textarea = container.querySelector('div[contenteditable="true"]');
+  let textarea = findComposerEditor(container);
   if (!textarea) {
     btn.textContent = '✨ Composer not found';
     btn.classList.add('failed');
@@ -1827,7 +1891,7 @@ async function runDraftPost(btn, container, note, previousText) {
     if (!btn.isConnected) return;
 
     // React may have replaced the composer while the request was in flight.
-    textarea = container.querySelector('div[contenteditable="true"]') || textarea;
+    textarea = findComposerEditor(container) || textarea;
     if (!textarea.isConnected) throw new Error('Composer closed — try again');
 
     const filled = await insertTextIntoComposer(textarea, post);
@@ -2024,7 +2088,7 @@ async function handleNudgeUndo() {
   const container = bar._container;
   if (!state?.previousText || !container) return;
 
-  const textarea = container.querySelector('div[contenteditable="true"]');
+  const textarea = findComposerEditor(container);
   if (!textarea) {
     removeNudgeBar();
     return;
@@ -2051,7 +2115,7 @@ async function handleNudgeClick(nudgeId) {
   const container = bar._container;
   if (!state || !container) return;
 
-  const textarea = container.querySelector('div[contenteditable="true"]');
+  const textarea = findComposerEditor(container);
   if (!textarea) {
     removeNudgeBar();
     return;
@@ -2075,7 +2139,7 @@ async function handleNudgeClick(nudgeId) {
     if (!bar.isConnected || !container.isConnected) return;
 
     // React may have replaced the composer while the request was in flight.
-    const current = container.querySelector('div[contenteditable="true"]') || textarea;
+    const current = findComposerEditor(container) || textarea;
     if (!current.isConnected) throw new Error('Composer closed — try again');
 
     const filled = await insertTextIntoComposer(current, text);
@@ -2103,7 +2167,7 @@ async function handleNudgeClick(nudgeId) {
 }
 
 function findTweetTextBefore(container) {
-  const texts = document.querySelectorAll('[data-testid="tweetText"]');
+  const texts = document.querySelectorAll(TWEET_TEXT_SELECTOR);
   let best = '';
   for (const el of texts) {
     if (container.contains(el)) continue;
@@ -2116,16 +2180,13 @@ function findTweetTextBefore(container) {
 }
 
 function extractPostText(dialog) {
-  // Strategy 1: Standard tweet text testid (works in post detail dialogs)
-  const postTextEl = dialog.querySelector('[data-testid="tweetText"]');
-  if (postTextEl) {
-    const text = postTextEl.textContent.trim();
-    if (text) return text;
-  }
+  // Strategy 1: Current or classic tweet body inside the dialog
+  const direct = findTweetTextIn(dialog);
+  if (direct) return direct;
 
-  // Strategy 2: Walk all text nodes in the dialog, skipping the contenteditable
+  // Strategy 2: Walk all text nodes in the dialog, skipping the composer
   // textarea subtree. This catches post text rendered in <span>, <div>, <p>, etc.
-  const textarea = dialog.querySelector('div[contenteditable="true"]');
+  const textarea = findComposerEditor(dialog);
   const textParts = [];
   const seen = new Set();
 
@@ -2238,14 +2299,14 @@ async function correctDraft(draft) {
   return { reply, changed: response.changed !== false };
 }
 
-function waitForContentEditable(parent, timeoutMs) {
+function waitForComposerEditor(parent, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const existing = parent.querySelector('div[contenteditable="true"]');
+    const existing = findComposerEditor(parent);
     if (existing) return resolve(existing);
 
     const startTime = Date.now();
     const poll = setInterval(() => {
-      const el = parent.querySelector('div[contenteditable="true"]');
+      const el = findComposerEditor(parent);
       if (el) {
         clearInterval(poll);
         resolve(el);
@@ -2288,7 +2349,40 @@ function findReactFiber(element) {
   return null;
 }
 
+function setTextControlValue(editor, text) {
+  const prototype = editor.tagName === 'TEXTAREA'
+    ? window.HTMLTextAreaElement?.prototype
+    : window.HTMLInputElement?.prototype;
+  const setter = prototype && Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+  if (setter) setter.call(editor, text);
+  else editor.value = text;
+}
+
 async function insertTextIntoComposer(textarea, text) {
+  const needle = text.slice(0, Math.min(12, text.length));
+
+  // New X uses a real <textarea> whose value React tracks internally. Going
+  // through the native value setter and firing input lets React see the whole
+  // replacement and enables the send button.
+  if (isComposerTextControl(textarea)) {
+    textarea.focus();
+    setTextControlValue(textarea, text);
+    textarea.dispatchEvent(new InputEvent('input', {
+      bubbles: true,
+      inputType: 'insertText',
+      data: text,
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    try {
+      if (typeof textarea.setSelectionRange === 'function') {
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+      }
+    } catch (err) {
+      debug('Could not place caret in textarea', err);
+    }
+    return (textarea.value || '').trim().includes(needle);
+  }
+
   // X's composer is Draft.js (React-owned). Dispatching a synthetic paste is
   // the one insertion path that goes through the editor's own handler: Draft
   // updates its EditorState, enables the send button, and leaves React's DOM
@@ -2322,7 +2416,6 @@ async function insertTextIntoComposer(textarea, text) {
   // Let the editor commit the paste before reading it back.
   await new Promise((resolve) => setTimeout(resolve, 120));
   let value = (textarea.innerText || textarea.textContent || '').trim();
-  const needle = text.slice(0, Math.min(12, text.length));
 
   if (!value.includes(needle)) {
     // Plain contenteditable fallback (not X's Draft editor).
