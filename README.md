@@ -4,7 +4,7 @@
 
 <h1 align="center">X Buddy</h1>
 
-<p align="center">Keyword highlights, count-based feed rules, negative filtering, and AI reply and post drafts for X, powered by your choice of LLM.</p>
+<p align="center">Keyword highlights, count-based feed rules, negative filtering, local-first follower tracking, and AI reply and post drafts for X, powered by your choice of LLM.</p>
 
 > **X Buddy is under active development.** It works, but it is rough around the edges and X changes their site a lot. Expect a broken selector now and then. If something stops working, open an issue and include what you see.
 
@@ -24,6 +24,7 @@
 - **Glow color.** Pick any highlight color right next to **Highlight Words** on the **Feed** tab instead of the default green.
 - **Backup.** Export keywords, toggles, glow color, feed rules, reply length, persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings to a JSON file, and import them on another browser.
 - **Right-click capture.** Select a word or hashtag on X and add it to either list from the context menu, with a toast confirming the add.
+- **Follower Checker.** Scan your own Followers and Following lists right in your browser to see who unfollowed you, who does not follow you back, and which VIP accounts to ignore. Everything stays in Chrome's local storage, and X Buddy never follows or unfollows anyone for you.
 - **Your voice.** A short Persona plus style toggles (casing, emojis, hashtags, exclamation marks) is added to Magic Reply, Rewrite my draft, and every drafted post. Correct my draft is the exception: it uses a fixed correction prompt so it cannot restyle your text. The built-in starter is generic and human: short replies, one specific detail, warm and honest, and no hashtags, em dashes, corporate buzzwords, or AI filler. It does not assume a niche or invent details about you. Post and Reply Examples are optional style references sent as few-shot turns and start empty, so a fresh install never reuses someone else's sample posts. **Generate Voice from My Tweets** fills your Persona and toggles from your own writing. **Favorite Emojis** saves the emojis you use most, so a generated reply or post can use one when the context fits, without forcing one into every draft. An optional Advanced rules block adds anti-slop guidance; dashes, Markdown, and (when off) hashtags are cleaned in code.
 - **Magic Reply with tones.** Open a reply, pick a tone (Generic, Agree, Connect, Disagree, Funny, Informative, Share Tip, Encourage, or Curious), and your model writes a draft straight into the composer. Already typed something? Choose **Rewrite my draft** to polish it in your voice, or **Correct my draft** to fix spelling and grammar without changing your wording (both are dimmed when the box is empty). Add your own tones, hide ones you do not use, and steer a draft with **Retry**, **Shorter**, **More casual**, **Ask a question**, or **↩ Undo** after it lands. A Reply Length slider keeps drafts short, lets them run longer, or hands the length choice to the model. You can edit the draft before posting; the nudge pills close when you start typing, so a pill will not overwrite your edit.
 - **Draft Post.** In the home or profile compose box, or the compose window, type a rough idea and click **✨ Draft Post**. Your model rewrites it into one post in your voice. Edit it, then post; it never posts for you.
@@ -116,7 +117,7 @@ X does not display follower or following counts on posts in the timeline, so the
 
 ### Pause everything
 
-The toggle next to the X Buddy title is the master switch. Turning it off removes highlighting, hidden posts, Magic Reply buttons, and Draft Post buttons without deleting any settings. Turn it back on to restore them.
+The toggle next to the X Buddy title is the master switch. Turning it off removes highlighting, hidden posts, Magic Reply buttons, Draft Post buttons, and profile badges, and stops any active follower scan without deleting your settings. Turn it back on to restore them.
 
 ### Pick a glow color
 
@@ -145,15 +146,21 @@ Right-clicking a hashtag selects it for you. A leading `#` is stripped, so addin
 
 ### Check followers, non-mutuals, and unfollows
 
-1. Click the X Buddy icon and switch to the **Followers** tab
-2. Your `@handle` is detected automatically from an open logged-in X tab, or you can enter it and click **Save**
-3. Choose **Auto-scroll (human pace)** (2.2–4.5s randomized scroll delays with periodic pauses and a **Stop** button) or **Manual scroll** (scroll yourself until the end of the list, then click **Save Scan**)
+1. Click the X Buddy icon and switch to the **Followers** tab (or click **Expand ↗** to open it in a full browser tab)
+2. Your `@handle` is detected automatically from an open logged-in X tab, or you can type it and click **Save**
+3. Pick **Auto-scroll (human pace)** (2.2 to 4.5 second randomized scroll delays with periodic pauses and a **Stop** button) or **Manual scroll** (scroll the list yourself, then click **Save Scan** once you reach the bottom)
 4. Click **Scan Following**, **Scan Followers**, or **Full Sync**
 
-How it works and safety guarantees:
-- **100% local-first and read-only:** Scans read visible user cards directly from your logged-in `x.com/<handle>/followers` and `x.com/<handle>/following` pages into Chrome's local storage. No X API, no external backend, and **no automated unfollow or follow actions**—every row links directly to `https://x.com/<handle>` for manual review.
-- **No false-positive churn:** **Scan Followers** always targets `/followers` (all followers) and ignores `/verified_followers`. If you click **Stop**, navigate away, or X shows a rate-limit or retry prompt, the partial scan is discarded without updating unfollow history.
-- **Three views + profile badges:** Review **Unfollowed** (churn detected across complete follower scans, with **Dismiss**), **Not Back** (non-mutuals sorted by **Following longest** or **Alphabetical**, with **Whitelist** and **×** to clear accounts you manually unfollowed), and **VIPs** (whitelisted creators/news accounts). When visiting an X profile page, X Buddy shows a subtle cached badge (**Unfollowed you**, **Not following back**, or **Whitelisted**) without extra requests.
+Everything stays local and read-only. Scans read the user cards X renders on your `x.com/<handle>/followers` and `x.com/<handle>/following` pages and save snapshots in Chrome's local storage. There is no external server, no X API key, and no automated unfollow or follow button. Each row links straight to `https://x.com/<handle>` so you can review accounts yourself.
+
+To avoid false unfollow alerts, **Scan Followers** always opens `/followers` (all followers) and ignores `/verified_followers`. If you click **Stop**, leave the page, or X shows a rate-limit or retry prompt, the partial scan is thrown away and your history stays untouched.
+
+Use the search box to filter by name or `@handle`, and switch between the three sub-tabs:
+- **Unfollowed** lists people who stopped following you between complete Followers scans, newest first, with a **Dismiss** button.
+- **Not Back** lists accounts you follow that do not follow you back, sorted by **Following longest** or **Alphabetical**. Click **Whitelist** to move creators or news accounts to VIPs, or click **×** after you manually unfollow someone on X to clear them right away.
+- **VIPs** holds your whitelisted accounts (you can also add any `@handle` by hand) with a one-click **Remove** button.
+
+When you visit a user's profile on X, X Buddy also shows a small cached badge next to their name (**Unfollowed you**, **Not following back**, or **Whitelisted**) without making any extra requests.
 
 ### Choose your AI provider
 
@@ -290,6 +297,9 @@ Each tone's instruction is saved separately and added after your Persona and rul
 | Features disappear after an extension update | X Buddy normally refreshes an open X tab to bring the new build in. A tab with an unsent draft is left alone; finish or clear the draft, then switch away and back, or refresh x.com. |
 | Import says **Invalid config file** | Use a file created by **Export All**. Import accepts X Buddy version 1 through 8 configs, or older files with `positive` and/or `negative` arrays. |
 | Import opened a new tab | Chrome closes the toolbar popup when a file picker opens, so Import opens this page in a tab. Click **Choose file** in the banner (or the highlighted Import button) to choose your file. |
+| Follower Checker could not detect my `@handle` | Make sure a logged-in `x.com` tab is open, or type your `@handle` into the box on the **Followers** tab and click **Save**. |
+| Follower scan aborted with a rate-limit or retry prompt | X throttled the scroll. Wait a few minutes before scanning again, or switch to **Manual scroll** so you can pace scrolling yourself and click **Save Scan** at the bottom. Partial scans are never saved to unfollow history. |
+| Profile badge does not appear on X | Make sure the master switch is on and you have run at least one **Scan Following** (and **Scan Followers** for unfollow history). Badges come strictly from your cached local scans. |
 
 ## What's new in 1.9.1
 
@@ -316,16 +326,16 @@ X Buddy is an early build. What is done and what is next:
 - [x] Persona, style toggles, favorite emojis, and editable anti-slop rules
 - [x] Post and reply examples as few-shot turns
 - [x] Generate Voice from My Tweets
-- [x] Six built-in reply tones plus custom tones you can hide or delete
+- [x] Nine built-in reply tones plus custom tones you can hide or delete
 - [x] Nudge pills for retry, shorter, casual, and question
 - [x] Draft Post with any supported model
 - [x] Adjustable reply length
 - [x] LLM provider picker with per-provider API keys, URL, model, and generation options
 - [x] Local-first Follower Checker (unfollowed churn, non-mutuals, VIP whitelist, and profile badges)
-- [ ] Support X's new web layout
+- [x] Support X's 2026 web layout (composers, tweet text, and Follower Checker)
 - [ ] Chrome Web Store release
 
-X started testing a new web layout for logged-in users in late 2026. It removes most of the hooks this extension uses, so the classic layout is the supported one for now. If your X looks different and nothing shows up, that is why.
+X rolled out a new web layout for logged-in users in 2026 that removed many classic `data-testid` attributes. X Buddy supports both the classic layout and the 2026 layout for keyword highlights, mutes, Magic Reply, Draft Post, and Follower Checker; follower and following counts on feed rules still depend on X exposing post data.
 
 ## Privacy
 

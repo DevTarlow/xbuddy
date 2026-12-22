@@ -31,7 +31,7 @@ We work one task at a time. The flow is:
 
 ### Documentation
 
-- `README.md` is the user guide. Any update or change that affects what the README currently says must update the README in the same commit, so it stays accurate and current with the build. Keep the README in its existing voice: short, plain, practical. Weave changes into the existing sections and only change existing content when the build requires it; do not rewrite unrelated passages. Explain what the feature does and how to use it. A short "What's new" section for the current release is fine; do not maintain a full changelog or write marketing copy.
+- `README.md` is the user guide. Whenever there is an update or change that pertains to what the README currently covers, update `README.md` in the same commit so it stays relevant and current with the current build (if a repo has no `README.md` or `AGENTS.md`, create one following best practices). Keep the README in its existing voice: short, plain, practical, and user-facing. Weave changes into the existing sections and only change existing content when necessary; do not rewrite unrelated passages. Explain what the feature does and how to use it. A short "What's new" section for the current release is fine; do not maintain a full changelog or write marketing copy.
 - `AGENTS.md` is for contributors. Apply the same rule: keep it current whenever architecture, selectors, storage keys, behavior, or conventions change. Weave updates into the relevant existing section and follow its voice; do not rewrite unrelated content.
 - Internal-only changes (refactors, debug logging, selector hardening that does not change behavior) do not need a README entry, but `AGENTS.md` should reflect anything that affects maintenance.
 
