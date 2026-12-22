@@ -15,7 +15,7 @@ No build step and no runtime dependencies. `package.json` only carries the test 
 We work one task at a time. The flow is:
 
 1. Make the change.
-2. Run `npm test`, then test it manually in Chrome (see the checklist below).
+2. Run `npm test`, then test it manually in Chrome (see the checklist below). For live browser debugging or verification, use the `xbuddy-live-browser` skill (`.agents/skills/xbuddy-live-browser/SKILL.md`) to attach to the user's already-open, logged-in Chrome via the `chrome-devtools` MCP (`--autoConnect --categoryExtensions`) — never copy the user's Chrome profile or launch a separate browser session.
 3. Update `README.md` for any user-facing change (feature, setting, permission, setup step, or troubleshooting case), and whenever a change affects something the README already covers. Update `AGENTS.md` when behavior, selectors, architecture, or conventions change. Keep both current with the build.
 4. Commit when the task is done.
 5. **Push only when the user asks.** A finished commit is not a request to push.
@@ -257,52 +257,14 @@ Keep these in sync across `content.js`, `popup.js`, and `background.js`. The fee
 4. Navigate to `https://x.com`
 5. Edit files → refresh the extension. Open X tabs recover automatically; a tab with an unsent draft needs a manual refresh.
 
-### Testing in the installed Chrome profile
-
-This Chrome build ignores `--load-extension`, so a fresh temporary profile will not load the unpacked extension. When X Buddy is already installed unpacked in the user's Chrome profile, test against a copy of that profile:
-
-1. Copy `Local State`, `Default/Preferences`, and `Default/Secure Preferences` from the Chrome user data directory into a temporary directory. For a signed-in x.com check, also copy `Default/Cookies`, `Default/Local Storage`, and `Default/Local Extension Settings`.
-2. Launch Chrome with that temporary `--user-data-dir`, `--headless=new`, and a free `--remote-debugging-port`, plus a normal desktop `--user-agent`; x.com returns 403 to the default HeadlessChrome UA. Add `--no-sandbox` only where the Chrome sandbox is unavailable, such as this container.
-3. Read the X Buddy ID from `extensions.settings` in the copied preferences, open `chrome-extension://<id>/popup.html` through the DevTools protocol, and test the popup and service worker. The unpacked extension loads from its absolute path, so it uses the current working tree.
-4. Delete the temporary directory when done. Never run Chrome against the live profile and never edit its files.
-
-Other installed extensions may log missing-file errors because their files were not copied; only the X Buddy service worker and popup matter. The live browser window cannot be attached to unless it was started with `--remote-debugging-port`; use this profile copy for repeatable checks and the live browser for content-script checks that need a signed-in x.com session.
-
 ### Testing in the logged-in Chrome browser
 
-Chrome 136+ no longer permits `--remote-debugging-port` against the default profile. To let an agent inspect the browser you are already logged into, enable Chrome's remote debugging bridge (Chrome 144+):
+Use the `xbuddy-live-browser` skill (`.agents/skills/xbuddy-live-browser/SKILL.md`) with the `chrome-devtools` MCP server (`--autoConnect --categoryExtensions`) to inspect and debug X Buddy directly in the user's already-open, logged-in Chrome browser. Never copy the user's Chrome profile or launch a separate/headless Chrome session.
 
-1. Open `chrome://inspect/#remote-debugging` in the logged-in Chrome.
-2. Turn on **Enable remote debugging** and leave the browser running.
-3. When Chrome asks to allow the session, click **Allow**.
-
-Chrome writes the current endpoint to `~/.config/google-chrome/DevToolsActivePort`. The port and browser ID change when Chrome restarts or the toggle is turned off and on, so read them each time:
-
-```sh
-P=~/.config/google-chrome
-PORT=$(head -1 "$P/DevToolsActivePort")
-WSPATH=$(sed -n 2p "$P/DevToolsActivePort" | tr -d '\r')
-```
-
-The CLI connects with auto-connect, so it does not need the port. Use it for extension actions and page inspection:
-
-```sh
-export XDG_RUNTIME_DIR=/dev/shm   # DSH sandbox only; a normal shell can omit it
-CLI=<dsh-checkout>/packages/experimental/browser-use-chrome-devtools-mcp/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools.js
-node "$CLI" start --auto-connect --channel=stable --categoryExtensions=true --no-usage-statistics
-node "$CLI" list_extensions
-node "$CLI" reload_extension <id>
-node "$CLI" new_page "chrome-extension://<id>/popup.html"
-node "$CLI" evaluate_script "() => document.documentElement.dataset.xbBuddy" --pageId <page>
-```
-
-The `dsh-chrome-devtools` plugin in the Harness `web` profile attaches to the same browser through `mode: attach` and the websocket endpoint:
-
-```text
-endpoint: ws://127.0.0.1:<port><WSPATH>
-```
-
-Update `~/.dsh/profiles/web/cordis.patch.yml` when the endpoint changes, then start a new chat. The plugin's per-chat browser tools cover page automation; the CLI covers `install_extension`, `reload_extension`, and extension pages/service workers.
+1. In Chrome, open `chrome://inspect/#remote-debugging`, enable **Enable remote debugging**, and leave the browser running.
+2. In `~/.gemini/config/mcp_config.json`, configure `chrome-devtools-mcp@latest` with `--autoConnect`, `--categoryExtensions`, and `--no-usage-statistics`.
+3. When the MCP server connects, click **Allow** on Chrome's connection prompt.
+4. Use `list_extensions`, `reload_extension`, `list_pages`, `evaluate_script` (`pageId` for x.com tabs or `serviceWorkerId` for `background.js`), `take_snapshot`, `take_screenshot`, and `list_console_messages`.
 
 While remote debugging is on, the agent can read every tab, cookie, and login in that profile. Turn it off at `chrome://inspect/#remote-debugging` when you finish testing.
 
