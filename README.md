@@ -291,17 +291,12 @@ Each tone's instruction is saved separately and added after your Persona and rul
 | Import says **Invalid config file** | Use a file created by **Export All**. Import accepts X Buddy version 1 through 8 configs, or older files with `positive` and/or `negative` arrays. |
 | Import opened a new tab | Chrome closes the toolbar popup when a file picker opens, so Import opens this page in a tab. Click **Choose file** in the banner (or the highlighted Import button) to choose your file. |
 
-## What's new in 1.9.0
+## What's new in 1.9.1
 
-- **Works with X's newer composer layout.** Magic Reply and Draft Post now recognize the textarea-based composer and its `Reply` / `Post` send button, as well as the classic Draft.js composer. Drafts still go into the composer, enable the send button, and never post for you.
-- **New friendlier defaults.** The starter Persona and the six existing tones are now generic and human-sounding, with short replies, one specific detail, and no hashtags, em dashes, corporate buzzwords, or invented personal facts. The copy no longer names a role, project, or niche, so it works for any account and fits smaller local models.
-- **Three new tones.** **Share Tip** adds one practical lesson, **Encourage** sends a specific note of support and explicitly overrides the no-motivational-closer rule, and **Curious** asks one sharp question.
-- **Examples start empty.** Post Examples and Reply Examples no longer ship with sample posts, so a fresh install cannot leak their facts into your replies. Both boxes explain the `---` and `Post:` / `Reply:` format.
-- **Pick your LLM provider.** Choose OpenAI, Anthropic, Google Gemini, xAI, DeepSeek, Mistral, Groq, OpenRouter, Together AI, Fireworks AI, any other OpenAI-compatible endpoint, or a local server. One dropdown controls Magic Reply, Rewrite my draft, Correct my draft, Draft Post, and Generate Voice from My Tweets.
-- **Bring your own key.** Keys are stored per provider, so switching back and forth does not lose one. The field is masked with a show/hide toggle and a saved-key status. Keys are never logged, never exported, and are sent only to the provider you selected.
-- **Local is still the default.** Existing settings upgrade to **Local** with no action, and no post is sent anywhere unless you pick a hosted provider.
-- **Clearer connection status.** The popup now distinguishes **Connected**, **No key**, **No model**, **Key rejected**, and **Unreachable** instead of folding everything into Offline.
-- **Config version 8.** Export/import records the selected provider as well as the API URL, model, and generation options. Version 1 through 7 files still import, and their URL maps to Local or Custom.
+- **Local-first Follower Checker.** Track your X followers and following snapshots locally in Chrome storage with zero external APIs and no automated follow or unfollow actions.
+- **Unfollowed churn, Not Back & VIPs.** Detect unfollows across complete follower scans, sort non-mutuals by **Following longest** or **Alphabetical**, clear manually unfollowed accounts with **×**, and whitelist VIP accounts.
+- **Auto-scroll & Manual scroll modes.** Auto-scroll runs with randomized 2.2–4.5s delays and periodic pauses (plus a **Stop** button), or switch to **Manual scroll** to scroll yourself and unlock **Save Scan** at the end of the list.
+- **2026 & classic X support.** Captures users on both X's 2026 layout and classic layout, explicitly targets `/followers` (never `/verified_followers`), aborts cleanly on rate-limit or retry prompts without corrupting diffs, and shows cached profile badges (**Unfollowed you**, **Not following back**, **Whitelisted**).
 
 ## Status
 
