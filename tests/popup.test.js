@@ -33,9 +33,11 @@ globalThis.__popup = {
   }),
   getElements: () => ({
     mainTabFeed,
+    mainTabFollowers,
     mainTabVoice,
     mainTabSetup,
     tabPanelFeed,
+    tabPanelFollowers,
     tabPanelVoice,
     tabPanelSetup,
     aiSetupBanner,
@@ -104,6 +106,12 @@ test('the active popup tab restores from storage and switches panels', async () 
   assert.equal(elements.mainTabVoice.tabIndex, 0);
   assert.equal(elements.mainTabFeed.getAttribute('aria-selected'), 'false');
   assert.equal(elements.mainTabFeed.tabIndex, -1);
+
+  await popup.switchMainTab('followers');
+  assert.equal(popup.getState().activeTab, 'followers');
+  assert.equal(elements.tabPanelFollowers.hidden, false);
+  assert.equal(elements.tabPanelFeed.hidden, true);
+  assert.equal(elements.mainTabFollowers.getAttribute('aria-selected'), 'true');
 
   await popup.switchMainTab('setup');
   assert.equal(popup.getState().activeTab, 'setup');
@@ -297,6 +305,12 @@ test('the import handoff banner follows the target tab and can be dismissed', as
   await popup.switchMainTab('feed');
   assert.equal(elements.importHandoffBanner.hidden, true);
   assert.equal(elements.importBtn.classList.contains('btn-import-awaiting'), false);
+
+  await popup.switchMainTab('followers');
+  assert.equal(popup.getState().activeTab, 'followers');
+  assert.equal(elements.tabPanelFollowers.hidden, false);
+  assert.equal(elements.tabPanelFeed.hidden, true);
+  assert.equal(elements.mainTabFollowers.getAttribute('aria-selected'), 'true');
 
   await popup.switchMainTab('setup');
   assert.equal(elements.importHandoffBanner.hidden, false);

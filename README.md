@@ -143,6 +143,18 @@ A full config restore replaces the current keyword lists, toggles, glow color, f
 
 Right-clicking a hashtag selects it for you. A leading `#` is stripped, so adding `#AI` stores `AI` and matches both hashtag and plain mentions. If the word is already in that list, a toast says so instead of adding it twice.
 
+### Check followers, non-mutuals, and unfollows
+
+1. Click the X Buddy icon and switch to the **Followers** tab
+2. Your `@handle` is detected automatically from an open logged-in X tab, or you can enter it and click **Save**
+3. Choose **Auto-scroll (human pace)** (2.2–4.5s randomized scroll delays with periodic pauses and a **Stop** button) or **Manual scroll** (scroll yourself until the end of the list, then click **Save Scan**)
+4. Click **Scan Following**, **Scan Followers**, or **Full Sync**
+
+How it works and safety guarantees:
+- **100% local-first and read-only:** Scans read visible user cards directly from your logged-in `x.com/<handle>/followers` and `x.com/<handle>/following` pages into Chrome's local storage. No X API, no external backend, and **no automated unfollow or follow actions**—every row links directly to `https://x.com/<handle>` for manual review.
+- **No false-positive churn:** **Scan Followers** always targets `/followers` (all followers) and ignores `/verified_followers`. If you click **Stop**, navigate away, or X shows a rate-limit or retry prompt, the partial scan is discarded without updating unfollow history.
+- **Three views + profile badges:** Review **Unfollowed** (churn detected across complete follower scans, with **Dismiss**), **Not Back** (non-mutuals sorted by **Following longest** or **Alphabetical**, with **Whitelist** and **×** to clear accounts you manually unfollowed), and **VIPs** (whitelisted creators/news accounts). When visiting an X profile page, X Buddy shows a subtle cached badge (**Unfollowed you**, **Not following back**, or **Whitelisted**) without extra requests.
+
 ### Choose your AI provider
 
 1. Click the X Buddy icon and switch to the **Setup** tab (or click **Set up AI** / the status pill in the top-right header)
@@ -314,6 +326,7 @@ X Buddy is an early build. What is done and what is next:
 - [x] Draft Post with any supported model
 - [x] Adjustable reply length
 - [x] LLM provider picker with per-provider API keys, URL, model, and generation options
+- [x] Local-first Follower Checker (unfollowed churn, non-mutuals, VIP whitelist, and profile badges)
 - [ ] Support X's new web layout
 - [ ] Chrome Web Store release
 
@@ -323,6 +336,7 @@ X started testing a new web layout for logged-in users in late 2026. It removes 
 
 - The extension asks for `storage` so it can remember your keywords, `contextMenus` so you can right-click text to add it to a list, and `scripting` so it can reattach its page script to X tabs that were already open when the extension started or updated. `scripting` is used only on x.com and twitter.com.
 - Feed rules read follower, following, comment, like, and repost counts from the post data X already loaded. They add no permissions and make no extra requests.
+- Follower Checker scans run strictly on `x.com` / `twitter.com` in your browser tab, store snapshots only in `chrome.storage.local` under `xbuddy_follower_checker`, and never perform automated follow or unfollow actions.
 - It can talk to `x.com`, `twitter.com`, the API host of the provider you select, and a local LLM server you configure (`localhost` or `127.0.0.1`). That is it.
 - Your keyword lists, feed rules, reply length, Persona, style toggles, favorite emojis, anti-slop rules, post and reply examples, custom tones, tone instructions, and LLM settings live in Chrome's local storage. API keys are stored there in plain text and are excluded from exports. The voice settings, favorite emojis, and examples are included in exports.
 - Posts, reply notes, reply drafts you rewrite or correct, your voice settings, and any samples you paste into **Generate Voice from My Tweets** are sent to the model provider you choose. With **Local**, that is a server on your own machine. Nothing is sent to us, and there is no analytics or remote code.

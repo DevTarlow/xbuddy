@@ -25,6 +25,7 @@
     }
 
     body.tab-mode {
+      width: min(480px, calc(100vw - 32px));
       margin: 24px auto;
       border: 1px solid var(--xb-border);
       border-radius: 12px;
@@ -521,14 +522,15 @@
 
     .main-tab-btn {
       flex: 1;
-      padding: 6px 8px;
+      padding: 6px 4px;
       border-radius: 6px;
       border: none;
       background: transparent;
       color: #8a8f9a;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 500;
       cursor: pointer;
+      white-space: nowrap;
       transition: background 0.15s, color 0.15s;
     }
 
@@ -1040,6 +1042,307 @@
     .voice-advanced > summary:hover {
       color: #00ff41;
     }
+
+    /* --- Follower Checker Tab --- */
+    .fc-header-card {
+      background: #1a1d23;
+      border: 1px solid #2a2d35;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .fc-header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .fc-handle-badge {
+      font-size: 13px;
+      font-weight: 600;
+      color: #00ff41;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .fc-icon-btn {
+      padding: 3px 7px;
+      border-radius: 5px;
+      border: 1px solid #2a2d35;
+      background: #111318;
+      color: #8a8f9a;
+      font-size: 11px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .fc-icon-btn:hover {
+      color: #e1e3e6;
+      border-color: #4a4f5c;
+    }
+
+    .fc-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 11px;
+      color: #8a8f9a;
+      margin-bottom: 8px;
+    }
+
+    .fc-meta-item strong {
+      display: block;
+      color: #e1e3e6;
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    .fc-scan-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .fc-scan-grid .btn-primary,
+    .fc-scan-grid .btn-secondary-save {
+      padding: 7px 8px;
+      font-size: 12px;
+    }
+
+    .fc-scan-full-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .fc-scan-full-row select {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #2a2d35;
+      background: #111318;
+      color: #e1e3e6;
+      font-size: 11px;
+      outline: none;
+    }
+
+    .fc-scan-full-row select:focus {
+      border-color: #00ff41;
+    }
+
+    .fc-scan-full-row .btn-outline {
+      width: auto;
+      margin-top: 0;
+      padding: 6px 10px;
+      font-size: 11px;
+      border-color: rgba(0, 255, 65, 0.45);
+      color: #00ff41;
+      flex-shrink: 0;
+    }
+
+    .fc-active-scan {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 255, 65, 0.35);
+      background: rgba(0, 255, 65, 0.08);
+      font-size: 11px;
+      color: #d8e8dc;
+    }
+
+    .fc-active-scan[hidden] {
+      display: none;
+    }
+
+    .fc-active-scan .btn-outline {
+      width: auto;
+      margin: 0;
+      padding: 3px 8px;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    .fc-subtab-row .tab-btn {
+      padding: 6px 4px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .fc-sort-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 11px;
+      color: #8a8f9a;
+    }
+
+    .fc-sort-row select {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid #2a2d35;
+      background: #1a1d23;
+      color: #e1e3e6;
+      font-size: 11px;
+      outline: none;
+    }
+
+    .fc-user-list {
+      list-style: none;
+      max-height: 260px;
+      overflow-y: auto;
+      margin-bottom: 6px;
+    }
+
+    .fc-user-list::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .fc-user-list::-webkit-scrollbar-thumb {
+      background: #2a2d35;
+      border-radius: 4px;
+    }
+
+    .fc-user-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      margin-bottom: 5px;
+      background: #1a1d23;
+      border: 1px solid #22252d;
+      border-radius: 7px;
+    }
+
+    .fc-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #2a2d35;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #8a8f9a;
+    }
+
+    .fc-user-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .fc-user-name {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #e1e3e6;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-decoration: none;
+    }
+
+    .fc-user-name:hover {
+      color: #00ff41;
+      text-decoration: underline;
+    }
+
+    .fc-user-handle {
+      display: block;
+      font-size: 11px;
+      color: #8a8f9a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-decoration: none;
+    }
+
+    .fc-user-handle:hover {
+      color: #e1e3e6;
+    }
+
+    .fc-user-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+      font-size: 10px;
+      color: #7b808c;
+    }
+
+    .fc-pill {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 999px;
+      border: 1px solid #2a2d35;
+      background: #111318;
+      font-size: 10px;
+      color: #9da3ae;
+    }
+
+    .fc-pill.following {
+      border-color: rgba(255, 184, 77, 0.4);
+      color: #ffb84d;
+    }
+
+    .fc-row-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .fc-row-remove-btn {
+      background: none;
+      border: none;
+      color: #6a6e79;
+      font-size: 16px;
+      cursor: pointer;
+      padding: 2px 4px;
+      line-height: 1;
+      transition: color 0.2s;
+    }
+
+    .fc-row-remove-btn:hover {
+      color: #ff4646;
+    }
+
+    .fc-row-btn {
+      padding: 4px 7px;
+      border-radius: 5px;
+      border: 1px solid #2a2d35;
+      background: #111318;
+      color: #c7cbd4;
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .fc-row-btn:hover {
+      background: #232730;
+      color: #e1e3e6;
+      border-color: #4a4f5c;
+    }
+
+    .fc-row-btn.danger:hover {
+      border-color: #ff4646;
+      color: #ff6b6b;
+    }
   </style>
 </head>
 <body>
@@ -1077,6 +1380,7 @@
   <div id="controls">
     <div class="main-tabs" role="tablist" aria-label="X Buddy sections">
       <button type="button" class="main-tab-btn" id="main-tab-feed" role="tab" aria-selected="true" aria-controls="tab-panel-feed">Feed</button>
+      <button type="button" class="main-tab-btn" id="main-tab-followers" role="tab" aria-selected="false" aria-controls="tab-panel-followers" tabindex="-1">Followers</button>
       <button type="button" class="main-tab-btn" id="main-tab-voice" role="tab" aria-selected="false" aria-controls="tab-panel-voice" tabindex="-1">Voice &amp; AI</button>
       <button type="button" class="main-tab-btn" id="main-tab-setup" role="tab" aria-selected="false" aria-controls="tab-panel-setup" tabindex="-1">Setup</button>
     </div>
@@ -1179,6 +1483,98 @@
         <div class="empty-state" id="feed-rule-empty-state">No feed rules yet.</div>
         <button class="btn-outline btn-outline-danger" id="clear-feed-rules-btn" hidden>Clear All</button>
       </section>
+    </div>
+
+    <div class="main-tab-panel" id="tab-panel-followers" role="tabpanel" aria-labelledby="main-tab-followers" hidden>
+      <div class="fc-header-card">
+        <div class="fc-header-top">
+          <span class="fc-handle-badge" id="fc-handle-display">@not-set</span>
+          <button type="button" class="fc-icon-btn" id="fc-open-tab-btn" title="Open Follower Checker in a wider browser tab">Expand &nearr;</button>
+        </div>
+        <div class="input-row" style="margin-bottom: 8px;">
+          <input type="text" id="fc-handle-input" placeholder="Your @handle (e.g. devtarlow)" autocapitalize="off" spellcheck="false" aria-label="Your X handle" />
+          <button type="button" class="btn-outline" id="fc-handle-detect-btn" title="Read @handle from open X tab">Detect</button>
+          <button type="button" id="fc-handle-save-btn">Save</button>
+        </div>
+        <div class="fc-meta-grid">
+          <div class="fc-meta-item">
+            <span>Followers scan</span>
+            <strong id="fc-last-followers">Never</strong>
+          </div>
+          <div class="fc-meta-item">
+            <span>Following scan</span>
+            <strong id="fc-last-following">Never</strong>
+          </div>
+        </div>
+        <div class="fc-scan-grid">
+          <button type="button" class="btn-secondary-save" id="fc-scan-following-btn">Scan Following</button>
+          <button type="button" class="btn-secondary-save" id="fc-scan-followers-btn">Scan Followers</button>
+        </div>
+        <div class="fc-scan-full-row">
+          <select id="fc-scroll-mode-select" aria-label="Scan scroll mode">
+            <option value="auto">Auto-scroll (human pace)</option>
+            <option value="manual">Manual scroll (I'll scroll)</option>
+          </select>
+          <button type="button" class="btn-outline" id="fc-scan-full-btn">Full Sync</button>
+        </div>
+        <div class="fc-active-scan" id="fc-active-scan-box" hidden>
+          <span id="fc-active-scan-text">Scanning…</span>
+          <button type="button" class="btn-outline btn-outline-danger" id="fc-scan-stop-btn">Stop</button>
+        </div>
+        <div class="section-hint" style="margin-top: 6px;">Local-only &amp; read-only. Scans /followers (not /verified_followers) and never auto-unfollows.</div>
+      </div>
+
+      <div class="search-wrapper" id="fc-search-wrapper">
+        <input type="text" class="search-input" id="fc-search" placeholder="Filter by @handle or name…" aria-label="Filter follower checker list" />
+        <button type="button" class="search-clear" id="fc-search-clear" title="Clear filter" aria-label="Clear follower filter">&times;</button>
+      </div>
+
+      <div class="tab-row fc-subtab-row" role="tablist" aria-label="Follower Checker views">
+        <button type="button" class="tab-btn" id="fc-subtab-unfollowed" role="tab" aria-selected="true" aria-controls="fc-panel-unfollowed">Unfollowed (0)</button>
+        <button type="button" class="tab-btn" id="fc-subtab-nonmutuals" role="tab" aria-selected="false" aria-controls="fc-panel-nonmutuals" tabindex="-1">Not Back (0)</button>
+        <button type="button" class="tab-btn" id="fc-subtab-whitelist" role="tab" aria-selected="false" aria-controls="fc-panel-whitelist" tabindex="-1">VIPs (0)</button>
+      </div>
+
+      <div class="tab-panel" id="fc-panel-unfollowed" role="tabpanel" aria-labelledby="fc-subtab-unfollowed">
+        <ul class="fc-user-list" id="fc-unfollowed-list" role="list" aria-label="Recently unfollowed accounts"></ul>
+        <div class="pagination" id="fc-unfollowed-pagination" style="display:none">
+          <button type="button" id="fc-unfollowed-prev">&larr; Prev</button>
+          <span id="fc-unfollowed-page-info">Page 1 of 1</span>
+          <button type="button" id="fc-unfollowed-next">Next &rarr;</button>
+        </div>
+        <div class="empty-state" id="fc-unfollowed-empty">No recent unfollows detected. Run two Followers scans over time to track churn.</div>
+      </div>
+
+      <div class="tab-panel" id="fc-panel-nonmutuals" role="tabpanel" aria-labelledby="fc-subtab-nonmutuals" hidden>
+        <div class="fc-sort-row">
+          <span>Sort by:</span>
+          <select id="fc-nonmutual-sort" aria-label="Sort non-mutuals">
+            <option value="longest">Following longest</option>
+            <option value="alpha">Alphabetical</option>
+          </select>
+        </div>
+        <ul class="fc-user-list" id="fc-nonmutuals-list" role="list" aria-label="Not following back accounts"></ul>
+        <div class="pagination" id="fc-nonmutuals-pagination" style="display:none">
+          <button type="button" id="fc-nonmutuals-prev">&larr; Prev</button>
+          <span id="fc-nonmutuals-page-info">Page 1 of 1</span>
+          <button type="button" id="fc-nonmutuals-next">Next &rarr;</button>
+        </div>
+        <div class="empty-state" id="fc-nonmutuals-empty">No non-mutuals found. Run Scan Following (and Scan Followers) to check.</div>
+      </div>
+
+      <div class="tab-panel" id="fc-panel-whitelist" role="tabpanel" aria-labelledby="fc-subtab-whitelist" hidden>
+        <div class="input-row" style="margin-bottom: 8px;">
+          <input type="text" id="fc-whitelist-input" placeholder="Whitelist @handle (creators, news…)" autocapitalize="off" spellcheck="false" aria-label="Add handle to VIP whitelist" />
+          <button type="button" id="fc-whitelist-add-btn">Add</button>
+        </div>
+        <ul class="fc-user-list" id="fc-whitelist-list" role="list" aria-label="Whitelisted VIP accounts"></ul>
+        <div class="pagination" id="fc-whitelist-pagination" style="display:none">
+          <button type="button" id="fc-whitelist-prev">&larr; Prev</button>
+          <span id="fc-whitelist-page-info">Page 1 of 1</span>
+          <button type="button" id="fc-whitelist-next">Next &rarr;</button>
+        </div>
+        <div class="empty-state" id="fc-whitelist-empty">No whitelisted accounts yet.</div>
+      </div>
     </div>
 
     <div class="main-tab-panel" id="tab-panel-voice" role="tabpanel" aria-labelledby="main-tab-voice" hidden>
@@ -1399,6 +1795,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="shared.js"></script>
+  <script src="follower-checker.js"></script>
   <script src="popup.js"></script>
+  <script src="follower-checker-ui.js"></script>
 </body>
 </html>

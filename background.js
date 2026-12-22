@@ -4,7 +4,7 @@
 // Access; the service worker has the host permissions and is allowed. Requests
 // to a hosted provider go straight to that provider's API host.
 
-importScripts('shared.js');
+importScripts('shared.js', 'follower-checker.js');
 
 // Keep these storage keys in sync with content.js and popup.js.
 const KEYWORDS_KEY = 'xbBuddyKeywords';
@@ -657,7 +657,7 @@ const CONTENT_SCHEDULED_ATTR = 'data-xb-buddy-scheduled';
 // first 1.7.2 service-worker start must reload that tab instead of injecting
 // a second copy of the top-level consts into the document.
 const LEGACY_CONTENT_ATTR = 'data-xb-buddy';
-const CONTENT_SCRIPT_FILES = ['shared.js', 'content.js'];
+const CONTENT_SCRIPT_FILES = ['shared.js', 'follower-checker.js', 'content.js', 'follower-scanner.js'];
 const METRICS_SCRIPT_FILES = ['page-metrics.js'];
 const CONTENT_STYLE_FILES = ['styles.css'];
 const CONTENT_PING_RETRY_MS = 250;
@@ -888,9 +888,11 @@ function scheduleTabRecovery(delayMs = 1000) {
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status !== 'complete' || !isXTabUrl(tab?.url)) return;
-  ensureTabContent(tab).catch((err) => {
-    console.warn('[X Buddy] Could not check tab content:', err);
-  });
+  ensureTabContent(tab)
+    .then(() => maybeResumeFollowerScan(tab))
+    .catch((err) => {
+      console.warn('[X Buddy] Could not check tab content:', err);
+    });
 });
 
 // A stale tab that deferred recovery because it was being typed in gets
@@ -972,7 +974,227 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+// ===================================================================
+//  FOLLOWER CHECKER SCAN ORCHESTRATION
+// ===================================================================
+
+async function findPreferredXTab() {
+  try {
+    const activeTabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const activeX = activeTabs.find((tab) => tab?.id && !tab.discarded && isXTabUrl(tab.url));
+    if (activeX) return activeX;
+  } catch {
+    // Fall back to all X tabs.
+  }
+
+  try {
+    const allX = await chrome.tabs.query({ url: X_TAB_URL_PATTERNS });
+    return allX.find((tab) => tab?.id && !tab.discarded) || allX[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+async function detectSelfHandleFromTabs() {
+  const tab = await findPreferredXTab();
+  if (!tab?.id) {
+    throw new Error('Open x.com while logged in or enter your @handle manually');
+  }
+
+  try {
+    const resp = await chrome.tabs.sendMessage(tab.id, { type: 'xb:fc-read-self-handle' });
+    const handle = normalizeHandle(resp?.selfHandle);
+    if (!handle) {
+      throw new Error('Could not find your profile link on that X tab — enter your @handle manually');
+    }
+    await updateFollowerCheckerState((state) => setSelfHandle(state, handle));
+    return handle;
+  } catch (err) {
+    if (err?.message && !/establish connection|receiving end/i.test(err.message)) {
+      throw err;
+    }
+    throw new Error('Refresh your x.com tab or enter your @handle manually');
+  }
+}
+
+async function maybeResumeFollowerScan(tab) {
+  if (!tab?.id || !isXTabUrl(tab.url)) return;
+  let stored;
+  try {
+    stored = await chrome.storage.local.get(FOLLOWER_SCAN_JOB_KEY);
+  } catch {
+    return;
+  }
+  const job = stored?.[FOLLOWER_SCAN_JOB_KEY];
+  if (!job?.active || !job.selfHandle || !job.step) return;
+  if (job.tabId && job.tabId !== tab.id) return;
+
+  let pathname = '';
+  try {
+    pathname = new URL(tab.url).pathname;
+  } catch {
+    return;
+  }
+
+  if (!classifyScanRoute(pathname, job.selfHandle, job.step)) return;
+
+  try {
+    await chrome.tabs.sendMessage(tab.id, {
+      type: 'xb:fc-run-scan',
+      selfHandle: job.selfHandle,
+      listType: job.step,
+      scrollMode: job.scrollMode || 'auto',
+    });
+  } catch {
+    // If the content script just booted, initFollowerScanner() reads the job directly.
+  }
+}
+
+async function startFollowerScan({ mode = 'followers', scrollMode = 'auto', selfHandle = '' } = {}) {
+  const targetMode = ['followers', 'following', 'full'].includes(mode) ? mode : 'followers';
+  const targetScrollMode = scrollMode === 'manual' ? 'manual' : 'auto';
+
+  let handle = normalizeHandle(selfHandle);
+  if (!handle) {
+    const state = await loadFollowerCheckerState();
+    handle = normalizeHandle(state.selfHandle);
+  }
+  if (!handle) {
+    handle = await detectSelfHandleFromTabs();
+  }
+
+  await updateFollowerCheckerState((state) => (
+    state.selfHandle === handle ? state : setSelfHandle(state, handle)
+  ));
+
+  const step = targetMode === 'full' ? 'followers' : targetMode;
+  const targetUrl = `https://x.com/${handle}/${step}`;
+  let tab = await findPreferredXTab();
+
+  if (!tab?.id) {
+    tab = await chrome.tabs.create({ url: targetUrl, active: true });
+  }
+
+  const job = {
+    active: true,
+    mode: targetMode,
+    scrollMode: targetScrollMode,
+    step,
+    selfHandle: handle,
+    tabId: tab.id,
+    startedAt: new Date().toISOString(),
+  };
+  await chrome.storage.local.set({ [FOLLOWER_SCAN_JOB_KEY]: job });
+
+  let alreadyOnRoute = false;
+  if (tab.url && isXTabUrl(tab.url)) {
+    try {
+      const pathname = new URL(tab.url).pathname;
+      alreadyOnRoute = Boolean(classifyScanRoute(pathname, handle, step));
+    } catch {
+      alreadyOnRoute = false;
+    }
+  }
+
+  if (alreadyOnRoute && tab.status === 'complete' && await pingContentScript(tab.id)) {
+    await chrome.tabs.update(tab.id, { active: true });
+    const runResp = await chrome.tabs.sendMessage(tab.id, {
+      type: 'xb:fc-run-scan',
+      selfHandle: handle,
+      listType: step,
+      scrollMode: targetScrollMode,
+    });
+    if (runResp && runResp.ok === false) {
+      await chrome.storage.local.remove(FOLLOWER_SCAN_JOB_KEY);
+      throw new Error(runResp.error || 'Could not start scan');
+    }
+    return { ok: true, job };
+  }
+
+  await chrome.tabs.update(tab.id, { url: targetUrl, active: true });
+  return { ok: true, job };
+}
+
+async function handleFollowerScanFinished(message, sender) {
+  const stored = await chrome.storage.local.get(FOLLOWER_SCAN_JOB_KEY);
+  const job = stored?.[FOLLOWER_SCAN_JOB_KEY];
+
+  if (job?.active
+      && job.mode === 'full'
+      && job.step === 'followers'
+      && message?.complete === true
+      && !message?.canceled) {
+    const tabId = sender?.tab?.id || job.tabId;
+    const nextJob = {
+      ...job,
+      step: 'following',
+      tabId,
+    };
+    await chrome.storage.local.set({ [FOLLOWER_SCAN_JOB_KEY]: nextJob });
+    if (tabId) {
+      await chrome.tabs.update(tabId, {
+        url: `https://x.com/${job.selfHandle}/following`,
+        active: true,
+      });
+    }
+    return { ok: true, nextStep: 'following' };
+  }
+
+  await chrome.storage.local.remove(FOLLOWER_SCAN_JOB_KEY);
+  return { ok: true, done: true };
+}
+
+async function stopFollowerScan() {
+  const stored = await chrome.storage.local.get(FOLLOWER_SCAN_JOB_KEY);
+  const job = stored?.[FOLLOWER_SCAN_JOB_KEY];
+  await chrome.storage.local.remove(FOLLOWER_SCAN_JOB_KEY);
+
+  if (job?.tabId) {
+    try {
+      await chrome.tabs.sendMessage(job.tabId, {
+        type: 'xb:fc-abort-scan',
+        reason: 'Scan stopped',
+      });
+    } catch {
+      // Tab may already be closed or navigated away.
+    }
+  }
+  return { ok: true };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'xb:fc-detect-handle') {
+    detectSelfHandleFromTabs()
+      .then((selfHandle) => sendResponse({ ok: true, selfHandle }))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || 'Could not detect handle' }));
+    return true;
+  }
+
+  if (message?.type === 'xb:fc-start-scan') {
+    startFollowerScan({
+      mode: message.mode,
+      scrollMode: message.scrollMode,
+      selfHandle: message.selfHandle,
+    })
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || 'Could not start scan' }));
+    return true;
+  }
+
+  if (message?.type === 'xb:fc-scan-finished') {
+    handleFollowerScanFinished(message, sender)
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || 'Could not finish scan' }));
+    return true;
+  }
+
+  if (message?.type === 'xb:fc-stop-scan') {
+    stopFollowerScan()
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ ok: false, error: err?.message || 'Could not stop scan' }));
+    return true;
+  }
+
   if (message?.type === 'xb:generate-reply') {
     generateReply(message.postText, message.toneId, message.nudge)
       .then((reply) => sendResponse({ ok: true, reply }))

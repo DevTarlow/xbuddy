@@ -7,6 +7,7 @@ import vm from 'node:vm';
 // background.js with a small chrome stub so recovery and generation can be
 // exercised without Chrome.
 const sharedSource = readFileSync(new URL('../shared.js', import.meta.url), 'utf8');
+const fcSource = readFileSync(new URL('../follower-checker.js', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 
 const LLM_SETTINGS = {
@@ -42,6 +43,8 @@ function createBackground({
     insertCSS: [],
     reload: [],
     sendMessage: [],
+    tabsUpdate: [],
+    tabsCreate: [],
     query: 0,
     get: 0,
   };
@@ -64,7 +67,13 @@ function createBackground({
           }
           return out;
         },
-        set: async () => {},
+        set: async (items) => {
+          Object.assign(storage, items);
+        },
+        remove: async (keys) => {
+          const list = Array.isArray(keys) ? keys : [keys];
+          for (const k of list) delete storage[k];
+        },
       },
     },
     tabs: {
@@ -72,11 +81,20 @@ function createBackground({
       onActivated: { addListener: (fn) => { listeners.tabActivated = fn; } },
       query: async () => {
         calls.query += 1;
-        return [];
+        return tab ? [{ ...tab }] : [];
       },
       get: async (tabId) => {
         calls.get += 1;
         return tab?.id === tabId ? { ...tab } : null;
+      },
+      update: async (tabId, props) => {
+        calls.tabsUpdate.push({ tabId, props });
+        return { id: tabId, ...props };
+      },
+      create: async (props) => {
+        const created = { id: 999, status: 'loading', ...props };
+        calls.tabsCreate.push(created);
+        return created;
       },
       sendMessage: async (tabId, message) => {
         calls.sendMessage.push({ tabId, message });
@@ -182,8 +200,11 @@ function createBackground({
     TONES,
   };`, context);
 
+  vm.runInContext(fcSource, context, { filename: 'follower-checker.js' });
+
   vm.runInContext(
     `${source}\nglobalThis.__bg = {
+      CONTENT_SCRIPT_FILES,
       ensureTabContent,
       isXOriginPattern,
       generateReply,
@@ -194,6 +215,9 @@ function createBackground({
       resolveLlmSettings,
       fetchLlmModels,
       checkLlmStatus,
+      startFollowerScan,
+      handleFollowerScanFinished,
+      stopFollowerScan,
     };`,
     context
   );
@@ -281,7 +305,10 @@ test('a complete tab with no content scripts gets the programmatic injection', a
 
   assert.deepEqual(env.calls.reload, []);
   assert.equal(env.calls.insertCSS.length, 1);
-  assert.deepEqual(injectedFiles, ['page-metrics.js', 'shared.js,content.js']);
+  assert.deepEqual(injectedFiles, [
+    'page-metrics.js',
+    'shared.js,follower-checker.js,content.js,follower-scanner.js',
+  ]);
 });
 
 test('only an X or Twitter permission grant schedules tab recovery', async () => {
@@ -1112,4 +1139,58 @@ test('an empty completion that hit the token cap asks for a larger budget', asyn
     () => env.bg.generateReply('Source post', 'generic'),
     /output budget on thinking/
   );
+});
+
+test('CONTENT_SCRIPT_FILES includes follower-checker.js and follower-scanner.js', () => {
+  const env = createBackground();
+  const files = JSON.parse(JSON.stringify(env.bg.CONTENT_SCRIPT_FILES));
+  assert.equal(files.includes('follower-checker.js'), true);
+  assert.equal(files.includes('follower-scanner.js'), true);
+});
+
+test('startFollowerScan navigates to /<handle>/followers and full sync advances to /following', async () => {
+  const storage = {};
+  const env = createBackground({
+    tab: { id: 12, url: 'https://x.com/home', status: 'complete' },
+    storage,
+  });
+
+  const started = await env.bg.startFollowerScan({
+    mode: 'full',
+    scrollMode: 'manual',
+    selfHandle: '@DevTarlow',
+  });
+  assert.equal(started.ok, true);
+  assert.equal(env.calls.tabsUpdate.at(-1).props.url, 'https://x.com/devtarlow/followers');
+  assert.equal(storage.xbuddy_follower_scan_job.step, 'followers');
+  assert.equal(storage.xbuddy_follower_scan_job.scrollMode, 'manual');
+
+  // Completing followers in full sync advances to following
+  const step2 = await env.bg.handleFollowerScanFinished(
+    { complete: true, canceled: false, listType: 'followers' },
+    { tab: { id: 12 } }
+  );
+  assert.equal(step2.nextStep, 'following');
+  assert.equal(env.calls.tabsUpdate.at(-1).props.url, 'https://x.com/devtarlow/following');
+  assert.equal(storage.xbuddy_follower_scan_job.step, 'following');
+
+  // Completing following clears the job
+  const done = await env.bg.handleFollowerScanFinished(
+    { complete: true, canceled: false, listType: 'following' },
+    { tab: { id: 12 } }
+  );
+  assert.equal(done.done, true);
+  assert.equal(storage.xbuddy_follower_scan_job, undefined);
+});
+
+test('stopFollowerScan clears the scan job and sends abort message', async () => {
+  const storage = {
+    xbuddy_follower_scan_job: { active: true, tabId: 42, mode: 'followers', step: 'followers' },
+  };
+  const env = createBackground({ ping: true, storage });
+
+  await env.bg.stopFollowerScan();
+  assert.equal(storage.xbuddy_follower_scan_job, undefined);
+  assert.equal(env.calls.sendMessage.at(-1).tabId, 42);
+  assert.equal(env.calls.sendMessage.at(-1).message.type, 'xb:fc-abort-scan');
 });

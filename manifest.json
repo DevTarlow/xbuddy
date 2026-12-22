@@ -67,7 +67,9 @@
       ],
       "js": [
         "shared.js",
-        "content.js"
+        "follower-checker.js",
+        "content.js",
+        "follower-scanner.js"
       ],
       "css": [
         "styles.css"

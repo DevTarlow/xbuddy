@@ -130,6 +130,7 @@ Run `npm test` first. The unit tests cover the pure shared helpers, the service-
 - Saving a hosted provider with no key is rejected with feedback and sends no request, and Magic Reply fails with the choose-a-key message instead of a request; no model still fails with the choose-a-model message.
 - Fetch Models uses the provider's model path and auth header, lists its models, and fills the first one when the model field is empty without overwriting a typed model.
 - Magic Reply uses the saved provider, endpoint, and model; an unreachable provider shows Unreachable with a clear failure; export omits API keys and import restores the other LLM settings; invalid URLs are rejected, including remote `http://`, and a version 1 config still imports.
+- Follower Checker auto-detects `@selfHandle` from `[data-testid="AppTabBar_Profile_Link"]` or saves a manual handle, scans `/<handle>/followers` (explicitly rejecting `/verified_followers`) and `/<handle>/following` in auto or manual scroll mode, discards partial/canceled/rate-limited scans without touching `unfollowedHistory`, detects churn across complete follower scans, clears re-follows, lists non-mutuals sorted by longest/alphabetical, manages VIP whitelists, and renders cached SPA-safe profile badges (`Unfollowed you`, `Not following back`, `Whitelisted`) near `[data-testid="UserName"]`.
 - No new errors in the x.com console (page and isolated contexts) or the service worker console.
 
 ## Architecture
@@ -140,16 +141,22 @@ package.json           — test script only; no dependencies or build step
 .github/workflows/ci.yml — CI: runs `npm test` on every push and pull request
 page-metrics.js        — MAIN-world helper: reads tweet metrics from page React data and answers postMessage requests
 shared.js              — Shared voice config (persona, style, favorite emojis, rules, examples, custom tones), few-shot parsing with a turn/character budget, prompt composition (including draft rewrites and corrections) with a 4k-window prompt budget, output cleanup, banned phrases, nudges, voice-from-samples parsing, reply length presets, the LLM provider registry, LLM defaults, feed-rule normalization, and provider-aware LLM settings normalization
+follower-checker.js    — Follower Checker storage wrapper (`xbuddy_follower_checker`), snapshot normalizers, pure diff/churn/non-mutuals engine, and X profile/scan route classifiers
 popup.html             — Popup UI (340px, dark theme)
 popup.js               — Popup logic: keyword CRUD, feed rules, toggles, persona/style/favorite-emoji/rules/examples editor, voice generation, tone editor + custom tone management, LLM provider settings/status, site access banner
+follower-checker-ui.js — Follower Checker popup tab controller: handle detection, scan triggers, search, pagination, Unfollowed/Not Back/VIPs sub-tabs
 content-start.js       — document_start marker: tells the service worker the declarative content scripts are queued
 content.js             — Content script: keyword glow/filter, feed-rule evaluation, composer action injection for X's classic and 2026 layouts, Magic Reply tone menu (custom tones + Rewrite my draft + Correct my draft), Draft Post, nudge pills
-background.js          — Service worker: provider-aware LLM requests for replies, draft rewrites, draft corrections, posts, and voice generation; few-shot prompt assembly; anti-slop retry; right-click menus; open-tab recovery
-styles.css             — Content script styles (glow + hidden post + composer action buttons + tone menu + nudge pills)
+follower-scanner.js    — Content script: virtualized user-row scanner for both classic (`[data-testid="UserCell"]`) and 2026 (`main ul > li div[role="link"][data-href]`) X layouts (auto-scroll 2.2–4.5s + periodic pauses, or manual scroll), floating progress/stop overlay, empty-scan & rate-limit guards, and SPA-safe profile page badge injector
+background.js          — Service worker: provider-aware LLM requests for replies, draft rewrites, draft corrections, posts, and voice generation; few-shot prompt assembly; anti-slop retry; right-click menus; open-tab recovery; Follower Checker scan orchestration
+styles.css             — Content script styles (glow + hidden post + composer action buttons + tone menu + nudge pills + scan overlay + profile badges)
 icons/                 — Extension icons (16, 48, 128 PNG)
 tests/shared.test.js   — Node test runner coverage for the LLM provider registry and manifest host-permission coverage, settings migration, voice migration, style/rules, favorite emojis, example parsing and the few-shot budget, prompt composition (reply, post, rewrite, and correction), the rewrite and correction prompt budgets, output cleanup (including CLI flags and technical terms), banned phrases, custom tones, tone fallback/import, nudges, voice parsing, and surface classification
-tests/background.test.js — VM harness coverage for provider routing, the Anthropic adapter, model discovery and status, tab-recovery guards, few-shot request assembly and trimming, rewrite and correction requests, banned retry, nudges, and voice generation
-tests/popup.test.js    — VM harness coverage for Feed/Voice & AI/Setup tab state and persistence, popup query parsing and the import handoff, inline confirmation arming/reset, and the dismissed AI setup banner across config imports
+tests/follower-checker.test.js — Unit tests for Follower Checker handle normalization, complete-only diffing, churn & re-follow detection, non-mutuals sorting, route guards (`/followers` vs `/verified_followers`), and badge status
+tests/follower-scanner.test.js — VM harness tests for `UserCell` extraction, `/verified_followers` rejection, rate-limit detection, cancel/navigate abort safety, auto-scroll 3-cycle end detection, manual-scroll Save lock, and profile badges
+tests/follower-checker-ui.test.js — VM harness tests for the Follower Checker popup UI tab counts, dismiss/whitelist actions, and scan triggers
+tests/background.test.js — VM harness coverage for provider routing, the Anthropic adapter, model discovery and status, tab-recovery guards, few-shot request assembly and trimming, rewrite and correction requests, banned retry, nudges, voice generation, and Follower Checker scan orchestration
+tests/popup.test.js    — VM harness coverage for Feed/Followers/Voice & AI/Setup tab state and persistence, popup query parsing and the import handoff, inline confirmation arming/reset, and the dismissed AI setup banner across config imports
 tests/content.test.js  — VM harness coverage for nudge-bar Undo restoration, `.xb-draft-prompt` Escape dismissal, and new-layout textarea composer detection, classification, reading, and insertion
 tests/helpers/fake-dom.js — Minimal DOM, timer, and chrome stubs shared by the popup and content VM tests
 ```
@@ -180,9 +187,11 @@ Keep these in sync across `content.js`, `popup.js`, and `background.js`. The fee
 | `xbBuddyTonePrompt_<id>` | `string` | `TONES[*].direction` / custom direction | Per-tone instruction composed after the persona, style, rules, and cues (built-in and custom ids) |
 | `xbBuddyReplyLength` | `integer` | `3` | Magic Reply length level 1–6 (`One-liner`, `Short`, `Balanced`, `Detailed`, `Long`, `Auto`); Rewrite my draft and Correct my draft ignore it |
 | `xbBuddyLlmSettings` | `object` | `LLM_DEFAULTS` | `provider` id, API URL (fixed for known providers), model, temperature, max tokens, timeout, local thinking toggle, and a per-provider `apiKeys` map; legacy single `apiKey` is migrated on read and never exported |
-| `xbBuddyActiveTab` | `string` | `'feed'` | Active popup tab (`'feed'`, `'voice'`, or `'setup'`) |
+| `xbBuddyActiveTab` | `string` | `'feed'` | Active popup tab (`'feed'`, `'followers'`, `'voice'`, or `'setup'`) |
 | `xbBuddySetupBannerDismissed` | `boolean` | `false` | Whether the first-run AI setup banner was dismissed |
 | `xbBuddyNotification` | `object` | absent | Transient context-menu toast (`keyword`, `listType`, `duplicate`, or `error`) |
+| `xbuddy_follower_checker` | `object` | default state | Follower Checker snapshots (`selfHandle`, `lastFollowersScanAt`, `lastFollowingScanAt`, `followers`, `following`, `firstSeenFollowing`, `unfollowedHistory`, `whitelist`) |
+| `xbuddy_follower_scan_job` | `object` | absent | Transient active Follower Checker scan job (`mode`, `scrollMode`, `step`, `selfHandle`, `tabId`, `startedAt`) |
 
 ## Code Conventions
 

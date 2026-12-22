@@ -18,9 +18,11 @@ const MAX_KEYWORD_LENGTH = 100;
 const masterToggle = document.getElementById('master-toggle');
 const controls = document.getElementById('controls');
 const mainTabFeed = document.getElementById('main-tab-feed');
+const mainTabFollowers = document.getElementById('main-tab-followers');
 const mainTabVoice = document.getElementById('main-tab-voice');
 const mainTabSetup = document.getElementById('main-tab-setup');
 const tabPanelFeed = document.getElementById('tab-panel-feed');
+const tabPanelFollowers = document.getElementById('tab-panel-followers');
 const tabPanelVoice = document.getElementById('tab-panel-voice');
 const tabPanelSetup = document.getElementById('tab-panel-setup');
 const positiveToggle = document.getElementById('positive-toggle');
@@ -2255,6 +2257,7 @@ function applyFeedRulesState() {
 function applyMainTabState() {
   const tabs = [
     { id: 'feed', btn: mainTabFeed, panel: tabPanelFeed },
+    { id: 'followers', btn: mainTabFollowers, panel: tabPanelFollowers },
     { id: 'voice', btn: mainTabVoice, panel: tabPanelVoice },
     { id: 'setup', btn: mainTabSetup, panel: tabPanelSetup },
   ];
@@ -2268,7 +2271,7 @@ function applyMainTabState() {
 }
 
 async function switchMainTab(tabId, persist = true) {
-  if (!['feed', 'voice', 'setup'].includes(tabId)) return;
+  if (!['feed', 'followers', 'voice', 'setup'].includes(tabId)) return;
   activeTab = tabId;
   applyMainTabState();
   if (persist) await saveFlag(ACTIVE_TAB_KEY, activeTab);
@@ -2521,6 +2524,7 @@ clearNegativeBtn.addEventListener('click', async () => {
 // --- Main Tabs ---
 const MAIN_TABS = [
   { id: 'feed', btn: mainTabFeed },
+  { id: 'followers', btn: mainTabFollowers },
   { id: 'voice', btn: mainTabVoice },
   { id: 'setup', btn: mainTabSetup },
 ];
@@ -2812,7 +2816,7 @@ importConfirmCancelBtn?.addEventListener('click', () => {
   }
   await loadState();
   const initialTab = readPopupQueryParam('tab');
-  if (['feed', 'voice', 'setup'].includes(initialTab)) {
+  if (['feed', 'followers', 'voice', 'setup'].includes(initialTab)) {
     activeTab = initialTab;
   }
   applyImportHandoff(getImportHandoffTarget());
