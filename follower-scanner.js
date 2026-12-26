@@ -392,20 +392,39 @@
     return box;
   }
 
+  function hasBaselineForList(state, listType) {
+    if (!state || typeof state !== 'object') return false;
+    if (listType === 'followers') {
+      return Boolean(state.lastFollowersScanAt)
+        || Object.keys(state.followers || {}).length > 0;
+    }
+    return Boolean(state.lastFollowingScanAt)
+      || Object.keys(state.following || {}).length > 0;
+  }
+
   function updateScanOverlay(scan, { pausing = false } = {}) {
     if (!scan || !scan.statusEl) return;
     const count = scan.collected.size;
     const targetLabel = scan.listType === 'followers' ? 'followers' : 'following';
 
     if (scan.scrollMode === 'manual') {
-      scan.statusEl.textContent = scan.manualReachedEnd
+      const canSaveFull = Boolean(scan.manualReachedEnd);
+      const canSavePartial = Boolean(!canSaveFull && scan.hasBaseline && count > 0);
+      scan.statusEl.textContent = canSaveFull
         ? `xbuddy: ${count} ${targetLabel} captured — ready to save`
         : `xbuddy: Scroll ${targetLabel}… ${count} found`;
       if (scan.modeBtn) scan.modeBtn.hidden = true;
       if (scan.saveBtn) {
         scan.saveBtn.hidden = false;
-        scan.saveBtn.disabled = !scan.manualReachedEnd;
-        scan.saveBtn.textContent = scan.manualReachedEnd ? 'Save Scan' : 'Scroll to end…';
+        scan.saveBtn.disabled = !(canSaveFull || canSavePartial);
+        scan.saveBtn.textContent = canSaveFull
+          ? 'Save Scan'
+          : (canSavePartial ? 'Stop & Analyze' : 'Scroll to end…');
+        scan.saveBtn.title = canSaveFull
+          ? 'Save full scan'
+          : (canSavePartial
+            ? 'Stop scrolling and analyze recent changes against your saved baseline'
+            : 'Scroll to the bottom to save your first baseline');
       }
       if (scan.stopBtn) scan.stopBtn.textContent = 'Cancel';
     } else {
@@ -552,6 +571,7 @@
 
     notifyBackgroundScanFinished({
       complete: true,
+      partial: false,
       canceled: false,
       listType: scan.listType,
       selfHandle: scan.selfHandle,
@@ -560,6 +580,79 @@
     });
 
     return { applied: true, count, result };
+  }
+
+  async function finalizePartialScan(scan) {
+    if (!scan || scan.finished) return { applied: false };
+
+    if (scan.collected.size === 0) {
+      cancelActiveScan('Scan stopped — no users captured');
+      return { applied: false, reason: 'empty' };
+    }
+
+    scan.finished = true;
+    activeScan = null;
+    cleanupScanResources(scan);
+
+    const nowIso = new Date().toISOString();
+    let result;
+    const updated = await updateFollowerCheckerState((state) => {
+      const nextBase = scan.selfHandle && !state.selfHandle
+        ? setSelfHandle(state, scan.selfHandle)
+        : state;
+      if (scan.listType === 'followers') {
+        result = applyPartialFollowersScan(nextBase, scan.collected, { nowIso });
+        return result.state;
+      }
+      result = applyPartialFollowingScan(nextBase, scan.collected, { nowIso });
+      return result.state;
+    });
+
+    cachedState = updated;
+    if (!result?.applied) {
+      showScannerToast('Run one full scan first to establish a baseline', 'info');
+      notifyBackgroundScanFinished({
+        complete: false,
+        partial: false,
+        canceled: true,
+        listType: scan.listType,
+        selfHandle: scan.selfHandle,
+        reason: result?.reason || 'no-baseline',
+      });
+      return { applied: false, reason: result?.reason || 'no-baseline' };
+    }
+
+    const count = scan.collected.size;
+    const label = scan.listType === 'followers' ? 'followers' : 'following';
+    let detail = '';
+    if (scan.listType === 'followers') {
+      if (result.unfollowedCount > 0) {
+        detail = ` (${result.unfollowedCount} unfollow${result.unfollowedCount === 1 ? '' : 's'} detected)`;
+      } else if (result.addedCount > 0) {
+        detail = ` (+${result.addedCount} new, 0 unfollows)`;
+      } else {
+        detail = ' (no drops in range)';
+      }
+    } else {
+      const parts = [];
+      if (result.addedCount > 0) parts.push(`+${result.addedCount} new`);
+      if (result.removedCount > 0) parts.push(`${result.removedCount} removed`);
+      detail = parts.length > 0 ? ` (${parts.join(', ')})` : ' (up to date)';
+    }
+
+    showScannerToast(`✓ Checked ${count} recent ${label}${detail}`, 'success');
+
+    notifyBackgroundScanFinished({
+      complete: false,
+      partial: true,
+      canceled: false,
+      listType: scan.listType,
+      selfHandle: scan.selfHandle,
+      count,
+      unfollowedCount: result?.unfollowedCount || 0,
+    });
+
+    return { applied: true, partial: true, count, result };
   }
 
   function evaluateManualBottom(scan) {
@@ -620,10 +713,16 @@
 
   async function completeManualScan() {
     const scan = activeScan;
-    if (!scan || scan.finished || scan.scrollMode !== 'manual' || !scan.manualReachedEnd) {
+    if (!scan || scan.finished || scan.scrollMode !== 'manual') {
       return { applied: false };
     }
-    return finalizeCompletedScan(scan);
+    if (scan.manualReachedEnd) {
+      return finalizeCompletedScan(scan);
+    }
+    if (scan.hasBaseline && scan.collected.size > 0) {
+      return finalizePartialScan(scan);
+    }
+    return { applied: false };
   }
 
   function scheduleAutoStep(scan, delayMs) {
@@ -755,6 +854,7 @@
       selfHandle: normalizedHandle,
       listType: targetList,
       scrollMode: scrollMode === 'manual' ? 'manual' : 'auto',
+      hasBaseline: hasBaselineForList(cachedState, targetList),
       collected: new Map(),
       startedAt: Date.now(),
       initialSettled: false,
@@ -780,6 +880,16 @@
     createScanOverlay(scan);
     harvestVisibleCells(scan.collected);
     updateScanOverlay(scan);
+
+    loadFollowerCheckerState().then((state) => {
+      cachedState = state;
+      if (activeScan !== scan || scan.finished) return;
+      const nextHasBaseline = hasBaselineForList(state, targetList);
+      if (nextHasBaseline !== scan.hasBaseline) {
+        scan.hasBaseline = nextHasBaseline;
+        updateScanOverlay(scan);
+      }
+    }).catch(() => {});
 
     const observeTarget = getPrimaryColumnScope(document) || document.body;
     if (observeTarget && typeof MutationObserver === 'function') {
@@ -979,6 +1089,14 @@
       }
 
       if (message?.type === 'xb:fc-abort-scan') {
+        if (message.analyze && activeScan && !activeScan.finished
+            && activeScan.scrollMode === 'manual'
+            && (activeScan.manualReachedEnd || (activeScan.hasBaseline && activeScan.collected.size > 0))) {
+          completeManualScan()
+            .then((result) => sendResponse({ ok: true, stopped: true, analyzed: Boolean(result?.applied) }))
+            .catch(() => sendResponse({ ok: true, stopped: false }));
+          return true;
+        }
         const stopped = cancelActiveScan(message.reason || 'Scan stopped');
         sendResponse({ ok: true, stopped });
         return false;

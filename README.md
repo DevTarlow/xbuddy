@@ -148,12 +148,12 @@ Right-clicking a hashtag selects it for you. A leading `#` is stripped, so addin
 
 1. Click the X Buddy icon and switch to the **Followers** tab (or click **Expand ↗** to open it in a full browser tab)
 2. Your `@handle` is detected automatically from an open logged-in X tab, or you can type it and click **Save**
-3. Pick **Auto-scroll (human pace)** (2.2 to 4.5 second randomized scroll delays with periodic pauses and a **Stop** button) or **Manual scroll** (scroll the list yourself, then click **Save Scan** once you reach the bottom)
+3. Pick **Auto-scroll (human pace)** (2.2 to 4.5 second randomized scroll delays with periodic pauses and a **Stop** button) or **Manual scroll** (scroll to the bottom to save your first baseline; on future checks you can click **Stop & Analyze** at any point to check recent changes without re-scanning the entire list)
 4. Click **Scan Following**, **Scan Followers**, or **Full Sync**
 
 Everything stays local and read-only. Scans read the user cards X renders on your `x.com/<handle>/followers` and `x.com/<handle>/following` pages and save snapshots in Chrome's local storage. There is no external server, no X API key, and no automated unfollow or follow button. Each row links straight to `https://x.com/<handle>` so you can review accounts yourself.
 
-To avoid false unfollow alerts, **Scan Followers** always opens `/followers` (all followers) and ignores `/verified_followers`. If you click **Stop**, leave the page, or X shows a rate-limit or retry prompt, the partial scan is thrown away and your history stays untouched.
+To avoid false unfollow alerts, **Scan Followers** always opens `/followers` (all followers) and ignores `/verified_followers`. If you click **Cancel**, leave the page, or X shows a rate-limit or retry prompt, the interrupted scan is thrown away and your history stays untouched. When you use **Manual scroll** after an initial baseline scan and click **Stop & Analyze** partway down, X Buddy merges newly captured recent accounts and only checks for drop-offs within the recent range you actually scrolled — leaving older accounts below where you stopped untouched.
 
 Use the search box to filter by name or `@handle`, and switch between the three sub-tabs:
 - **Unfollowed** lists people who stopped following you between complete Followers scans, newest first, with a **Dismiss** button.

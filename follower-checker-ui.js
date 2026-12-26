@@ -273,6 +273,14 @@
       const stepLabel = scanJob.step === 'following' ? 'following' : 'followers';
       activeScanText.textContent = `${modeLabel}: ${stepLabel} (@${scanJob.selfHandle})…`;
     }
+    if (scanStopBtn) {
+      const canAnalyze = isScanning && scanJob.scrollMode === 'manual' && (
+        scanJob.step === 'following'
+          ? Boolean(fcState.lastFollowingScanAt)
+          : Boolean(fcState.lastFollowersScanAt)
+      );
+      scanStopBtn.textContent = canAnalyze ? 'Stop & Analyze' : 'Stop';
+    }
   }
 
   function renderLists() {
@@ -445,11 +453,17 @@
   }
 
   async function stopScan() {
+    const canAnalyze = Boolean(scanJob?.active) && scanJob.scrollMode === 'manual' && (
+      scanJob.step === 'following'
+        ? Boolean(fcState.lastFollowingScanAt)
+        : Boolean(fcState.lastFollowersScanAt)
+    );
     try {
-      await chrome.runtime.sendMessage({ type: 'xb:fc-stop-scan' });
+      await chrome.runtime.sendMessage({ type: 'xb:fc-stop-scan', analyze: canAnalyze });
       scanJob = null;
+      fcState = await loadFollowerCheckerState();
       renderAll();
-      notifyUser('Scan stopped');
+      notifyUser(canAnalyze ? 'Analyzed captured accounts' : 'Scan stopped');
     } catch (err) {
       notifyUser(err?.message || 'Could not stop scan', 'error');
     }

@@ -434,6 +434,41 @@ test('detectRateLimitOrRetry catches Get higher rate limits banner in 2026 main 
   assert.equal(env.hooks.detectRateLimitOrRetry(), 'Get higher rate limits with Premium');
 });
 
+test('manual mode with an existing baseline unlocks Stop & Analyze before bottom and preserves older followers', async () => {
+  const baseline = envStateWithFollowers(['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7']);
+  const env = createScannerEnv({
+    href: 'https://x.com/me/followers',
+    storage: { xbuddy_follower_checker: baseline },
+    scrollHeight: 4000,
+    innerHeight: 800,
+  });
+  const primary = mountPrimaryColumn(env.document);
+  // Recent top rows: f1 dropped off, user only scrolled through f0, f2, f3, f4 (not bottom)
+  for (const h of ['new_fan', 'f0', 'f2', 'f3', 'f4']) {
+    primary.appendChild(makeUserCell(env.document, { handle: h, displayName: h.toUpperCase() }));
+  }
+
+  env.hooks.startListScan({ selfHandle: 'me', listType: 'followers', scrollMode: 'manual' });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const saveBtn = env.document.body.querySelector('.xb-scan-save-btn');
+  assert.ok(saveBtn);
+  assert.equal(saveBtn.hidden, false);
+  assert.equal(saveBtn.disabled, false, 'Stop & Analyze should unlock once users are captured with a baseline');
+  assert.equal(saveBtn.textContent, 'Stop & Analyze');
+
+  saveBtn.click();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(env.hooks.getActiveScan(), null);
+  const saved = env.store.xbuddy_follower_checker;
+  assert.ok(saved.followers.new_fan);
+  assert.equal(saved.followers.f1, undefined);
+  assert.ok(saved.followers.f6, 'older unreached followers must remain intact');
+  assert.ok(saved.followers.f7, 'older unreached followers must remain intact');
+  assert.deepEqual([...saved.unfollowedHistory.map((e) => e.user.handle)], ['f1']);
+});
+
 function envStateWithFollowers(handles) {
   const followers = {};
   for (const h of handles) {

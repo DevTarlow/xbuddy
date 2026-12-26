@@ -15,6 +15,9 @@ const EXPORTS = [
   'createDefaultFollowerCheckerState',
   'applyFollowersScan',
   'applyFollowingScan',
+  'applyPartialFollowersScan',
+  'applyPartialFollowingScan',
+  'findPartialScanCutoffIndex',
   'computeNonMutuals',
   'getActiveUnfollowed',
   'dismissUnfollowEvent',
@@ -308,4 +311,123 @@ test('getProfileBadgeStatus returns unfollowed, whitelisted, not-following-back,
   assert.equal(fc.getProfileBadgeStatus(state, 'nonmutual'), 'not-following-back');
   assert.equal(fc.getProfileBadgeStatus(state, 'mutual'), null);
   assert.equal(fc.getProfileBadgeStatus(state, 'stranger'), null);
+});
+
+test('applyPartialFollowersScan detects recent drop-offs above cutoff and preserves older followers', () => {
+  // No baseline -> rejected safely
+  const emptyRes = fc.applyPartialFollowersScan(
+    fc.createDefaultFollowerCheckerState(),
+    new Map([['alice', user('alice')]])
+  );
+  assert.equal(emptyRes.applied, false);
+  assert.equal(emptyRes.reason, 'no-baseline');
+
+  // Establish ordered baseline of 10 followers (f0 newest .. f9 oldest)
+  const baselineHandles = Array.from({ length: 10 }, (_, i) => `f${i}`);
+  const baselineMap = new Map(baselineHandles.map((h) => [h, user(h)]));
+  let state = fc.applyFollowersScan(
+    fc.createDefaultFollowerCheckerState(),
+    baselineMap,
+    { complete: true, nowIso: '2026-12-20T00:00:00.000Z' }
+  ).state;
+
+  // User manually checks recent top followers: new1 followed, f1 unfollowed, stopped at f5
+  const partialMap = new Map([
+    ['new1', user('new1')],
+    ['f0', user('f0')],
+    // f1 missing!
+    ['f2', user('f2')],
+    ['f3', user('f3')],
+    ['f4', user('f4')],
+    ['f5', user('f5')],
+  ]);
+
+  const res = fc.applyPartialFollowersScan(state, partialMap, {
+    nowIso: '2026-12-21T00:00:00.000Z',
+  });
+  state = res.state;
+
+  assert.equal(res.applied, true);
+  assert.equal(res.partial, true);
+  assert.equal(res.addedCount, 1);
+  assert.equal(res.unfollowedCount, 1);
+  assert.deepEqual(
+    plain(fc.getActiveUnfollowed(state).map((e) => e.user.handle)),
+    ['f1']
+  );
+  // new1 added, f1 removed, f6..f9 below scroll cutoff preserved untouched!
+  assert.equal(Boolean(state.followers.new1), true);
+  assert.equal(state.followers.f1, undefined);
+  for (const kept of ['f6', 'f7', 'f8', 'f9']) {
+    assert.equal(Boolean(state.followers[kept]), true, `${kept} must stay in followers`);
+  }
+});
+
+test('applyPartialFollowersScan ignores an out-of-order re-follower at the top instead of false-flagging', () => {
+  const baselineHandles = Array.from({ length: 40 }, (_, i) => `u${i}`);
+  const baselineMap = new Map(baselineHandles.map((h) => [h, user(h)]));
+  const state = fc.applyFollowersScan(
+    fc.createDefaultFollowerCheckerState(),
+    baselineMap,
+    { complete: true, nowIso: '2026-12-20T00:00:00.000Z' }
+  ).state;
+
+  // u39 re-followed and appears at the very top, followed by u0..u3
+  const partialMap = new Map([
+    ['u39', user('u39')],
+    ['u0', user('u0')],
+    ['u1', user('u1')],
+    ['u2', user('u2')],
+    ['u3', user('u3')],
+  ]);
+
+  const res = fc.applyPartialFollowersScan(state, partialMap, {
+    nowIso: '2026-12-21T00:00:00.000Z',
+  });
+
+  assert.equal(res.applied, true);
+  assert.equal(res.unfollowedCount, 0, 'outlier u39 at top must not trigger false unfollows on u4..u38');
+  assert.equal(Object.keys(res.state.followers).length, 40);
+});
+
+test('applyPartialFollowingScan merges new follows, updates badges, and prunes only scrolled range', () => {
+  const baselineMap = new Map([
+    ['a0', user('a0', { followsYouIndicator: false })],
+    ['a1', user('a1', { followsYouIndicator: false })],
+    ['a2', user('a2', { followsYouIndicator: false })],
+    ['a3', user('a3', { followsYouIndicator: false })],
+    ['a4', user('a4', { followsYouIndicator: false })],
+    ['a5', user('a5', { followsYouIndicator: false })],
+  ]);
+  let state = fc.applyFollowingScan(
+    fc.createDefaultFollowerCheckerState(),
+    baselineMap,
+    { complete: true, nowIso: '2026-12-20T00:00:00.000Z' }
+  ).state;
+
+  // User followed new_acct, unfollowed a1, a0 now follows back, stopped at a3
+  const partialMap = new Map([
+    ['new_acct', user('new_acct', { followsYouIndicator: false })],
+    ['a0', user('a0', { followsYouIndicator: true })],
+    // a1 removed
+    ['a2', user('a2', { followsYouIndicator: false })],
+    ['a3', user('a3', { followsYouIndicator: false })],
+  ]);
+
+  const res = fc.applyPartialFollowingScan(state, partialMap, {
+    nowIso: '2026-12-21T00:00:00.000Z',
+  });
+  state = res.state;
+
+  assert.equal(res.applied, true);
+  assert.equal(res.addedCount, 1);
+  assert.equal(res.removedCount, 1);
+  assert.equal(state.following.new_acct.followsYouIndicator, false);
+  assert.equal(state.following.a0.followsYouIndicator, true);
+  assert.equal(state.following.a1, undefined);
+  // a4, a5 below cutoff preserved
+  assert.ok(state.following.a4);
+  assert.ok(state.following.a5);
+  assert.equal(state.firstSeenFollowing.a0, '2026-12-20T00:00:00.000Z');
+  assert.equal(state.firstSeenFollowing.new_acct, '2026-12-21T00:00:00.000Z');
 });

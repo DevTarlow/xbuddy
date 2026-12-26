@@ -1144,7 +1144,7 @@ async function handleFollowerScanFinished(message, sender) {
   return { ok: true, done: true };
 }
 
-async function stopFollowerScan() {
+async function stopFollowerScan({ analyze = false } = {}) {
   const stored = await chrome.storage.local.get(FOLLOWER_SCAN_JOB_KEY);
   const job = stored?.[FOLLOWER_SCAN_JOB_KEY];
   await chrome.storage.local.remove(FOLLOWER_SCAN_JOB_KEY);
@@ -1154,6 +1154,7 @@ async function stopFollowerScan() {
       await chrome.tabs.sendMessage(job.tabId, {
         type: 'xb:fc-abort-scan',
         reason: 'Scan stopped',
+        analyze: Boolean(analyze),
       });
     } catch {
       // Tab may already be closed or navigated away.
@@ -1189,7 +1190,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.type === 'xb:fc-stop-scan') {
-    stopFollowerScan()
+    stopFollowerScan({ analyze: Boolean(message.analyze) })
       .then((result) => sendResponse(result))
       .catch((err) => sendResponse({ ok: false, error: err?.message || 'Could not stop scan' }));
     return true;

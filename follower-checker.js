@@ -128,6 +128,27 @@ function normalizeUserMap(raw) {
   return out;
 }
 
+function normalizeHandleOrder(rawOrder, userMap) {
+  const seen = new Set();
+  const out = [];
+  if (Array.isArray(rawOrder)) {
+    for (const item of rawOrder) {
+      const handle = normalizeHandle(item);
+      if (handle && Object.prototype.hasOwnProperty.call(userMap, handle) && !seen.has(handle)) {
+        seen.add(handle);
+        out.push(handle);
+      }
+    }
+  }
+  for (const handle of Object.keys(userMap)) {
+    if (!seen.has(handle)) {
+      seen.add(handle);
+      out.push(handle);
+    }
+  }
+  return out;
+}
+
 function createDefaultFollowerCheckerState() {
   return {
     selfHandle: null,
@@ -135,6 +156,8 @@ function createDefaultFollowerCheckerState() {
     lastFollowingScanAt: null,
     followers: {},
     following: {},
+    followersOrder: [],
+    followingOrder: [],
     firstSeenFollowing: {},
     unfollowedHistory: [],
     whitelist: [],
@@ -155,6 +178,8 @@ function normalizeFollowerCheckerState(raw) {
 
   const followers = normalizeUserMap(raw.followers);
   const following = normalizeUserMap(raw.following);
+  const followersOrder = normalizeHandleOrder(raw.followersOrder, followers);
+  const followingOrder = normalizeHandleOrder(raw.followingOrder, following);
 
   const firstSeenFollowing = {};
   if (raw.firstSeenFollowing && typeof raw.firstSeenFollowing === 'object') {
@@ -198,6 +223,8 @@ function normalizeFollowerCheckerState(raw) {
     lastFollowingScanAt,
     followers,
     following,
+    followersOrder,
+    followingOrder,
     firstSeenFollowing,
     unfollowedHistory,
     whitelist: Array.from(whitelistSet),
@@ -273,6 +300,7 @@ function applyFollowersScan(state, scannedUsers, {
       ...current,
       lastFollowersScanAt: now,
       followers: nextFollowers,
+      followersOrder: Object.keys(nextFollowers),
       following: nextFollowing,
       unfollowedHistory: nextHistory,
     },
@@ -280,6 +308,184 @@ function applyFollowersScan(state, scannedUsers, {
     reason: '',
     unfollowedCount,
     refollowedCount,
+  };
+}
+
+/**
+ * Find the deepest safe cutoff index in a previous reverse-chronological
+ * baseline list that was reliably covered by a partial top-of-list scan.
+ * Stops before large outlier jumps (e.g. an old follower who re-followed at
+ * the top of the list) and leaves a small safety tail at the stop boundary.
+ * Returns -1 when no reliable baseline overlap was reached.
+ */
+function findPartialScanCutoffIndex(baselineOrder, capturedSet) {
+  if (!Array.isArray(baselineOrder) || baselineOrder.length === 0) return -1;
+  if (!capturedSet || capturedSet.size === 0) return -1;
+
+  const maxGap = Math.max(15, capturedSet.size);
+  const cluster = [];
+  let prevIndex = -1;
+
+  for (let i = 0; i < baselineOrder.length; i += 1) {
+    if (!capturedSet.has(baselineOrder[i])) continue;
+    const gap = i - prevIndex - 1;
+    if (gap > maxGap) break;
+    cluster.push(i);
+    prevIndex = i;
+  }
+
+  if (cluster.length === 0) return -1;
+  const tailSkip = cluster.length >= 4 ? 2 : (cluster.length >= 2 ? 1 : 0);
+  return cluster[cluster.length - 1 - tailSkip];
+}
+
+function mergeSnapshotWithPrevious(fresh, previous) {
+  if (!previous) return fresh;
+  return {
+    handle: fresh.handle,
+    displayName: fresh.displayName || previous.displayName,
+    avatarUrl: fresh.avatarUrl || previous.avatarUrl,
+    bio: fresh.bio || previous.bio,
+    ...(typeof fresh.followsYouIndicator === 'boolean'
+      ? { followsYouIndicator: fresh.followsYouIndicator }
+      : (typeof previous.followsYouIndicator === 'boolean'
+        ? { followsYouIndicator: previous.followsYouIndicator }
+        : {})),
+  };
+}
+
+/**
+ * Apply a partial top-of-list followers scan against an existing baseline.
+ * Merges newly captured recent followers, clears re-follows, and only flags
+ * unfollows among baseline accounts strictly above the verified scroll cutoff
+ * so accounts below where the user stopped scrolling are never falsely flagged.
+ */
+function applyPartialFollowersScan(state, scannedUsers, {
+  nowIso = new Date().toISOString(),
+} = {}) {
+  const current = normalizeFollowerCheckerState(state);
+  const hasBaseline = Boolean(current.lastFollowersScanAt)
+    || Object.keys(current.followers).length > 0;
+  if (!hasBaseline) {
+    return {
+      state: current,
+      applied: false,
+      partial: true,
+      reason: 'no-baseline',
+      scannedCount: 0,
+      addedCount: 0,
+      unfollowedCount: 0,
+      refollowedCount: 0,
+      checkedRangeCount: 0,
+    };
+  }
+
+  const capturedMap = normalizeUserMap(scannedUsers);
+  const capturedOrder = Object.keys(capturedMap);
+  if (capturedOrder.length === 0) {
+    return {
+      state: current,
+      applied: false,
+      partial: true,
+      reason: 'empty',
+      scannedCount: 0,
+      addedCount: 0,
+      unfollowedCount: 0,
+      refollowedCount: 0,
+      checkedRangeCount: 0,
+    };
+  }
+
+  const now = isValidIsoTimestamp(nowIso) ? nowIso : new Date().toISOString();
+  const capturedSet = new Set(capturedOrder);
+  const baselineOrder = current.followersOrder;
+  const cutoff = findPartialScanCutoffIndex(baselineOrder, capturedSet);
+
+  const detectedUnfollowed = new Set();
+  if (cutoff > 0) {
+    for (let i = 0; i < cutoff; i += 1) {
+      const handle = baselineOrder[i];
+      if (!capturedSet.has(handle)) {
+        detectedUnfollowed.add(handle);
+      }
+    }
+  }
+
+  const nextFollowers = {};
+  let addedCount = 0;
+
+  // Insert newly captured prefix first (newest-first order)
+  for (const handle of capturedOrder) {
+    const prev = current.followers[handle];
+    if (!prev) addedCount += 1;
+    nextFollowers[handle] = mergeSnapshotWithPrevious(capturedMap[handle], prev);
+  }
+
+  // Keep every baseline follower outside capturedSet and not detected as unfollowed
+  for (const handle of baselineOrder) {
+    if (capturedSet.has(handle) || detectedUnfollowed.has(handle)) continue;
+    if (current.followers[handle]) {
+      nextFollowers[handle] = { ...current.followers[handle] };
+    }
+  }
+
+  let refollowedCount = 0;
+  const nextHistory = [];
+  for (const entry of current.unfollowedHistory) {
+    if (!entry.dismissed && capturedSet.has(entry.user.handle)) {
+      refollowedCount += 1;
+      continue;
+    }
+    nextHistory.push({ ...entry, user: { ...entry.user } });
+  }
+
+  let unfollowedCount = 0;
+  const activeHandles = new Set(
+    nextHistory.filter((entry) => !entry.dismissed).map((entry) => entry.user.handle)
+  );
+  for (const handle of detectedUnfollowed) {
+    const prevUser = current.followers[handle];
+    if (prevUser && !activeHandles.has(handle)) {
+      nextHistory.push({
+        user: { ...prevUser },
+        detectedAt: now,
+        dismissed: false,
+      });
+      activeHandles.add(handle);
+      unfollowedCount += 1;
+    }
+  }
+
+  // Update followsYouIndicator on cached following records only for handles
+  // observed or confirmed unfollowed in this partial range.
+  const nextFollowing = {};
+  for (const [handle, user] of Object.entries(current.following)) {
+    if (capturedSet.has(handle)) {
+      nextFollowing[handle] = { ...user, followsYouIndicator: true };
+    } else if (detectedUnfollowed.has(handle)) {
+      nextFollowing[handle] = { ...user, followsYouIndicator: false };
+    } else {
+      nextFollowing[handle] = { ...user };
+    }
+  }
+
+  return {
+    state: {
+      ...current,
+      lastFollowersScanAt: now,
+      followers: nextFollowers,
+      followersOrder: Object.keys(nextFollowers),
+      following: nextFollowing,
+      unfollowedHistory: nextHistory,
+    },
+    applied: true,
+    partial: true,
+    reason: '',
+    scannedCount: capturedOrder.length,
+    addedCount,
+    unfollowedCount,
+    refollowedCount,
+    checkedRangeCount: cutoff > 0 ? cutoff : 0,
   };
 }
 
@@ -328,12 +534,111 @@ function applyFollowingScan(state, scannedUsers, {
       ...current,
       lastFollowingScanAt: now,
       following: nextFollowing,
+      followingOrder: Object.keys(nextFollowing),
       firstSeenFollowing: nextFirstSeen,
     },
     applied: true,
     reason: '',
     addedCount,
     removedCount,
+  };
+}
+
+/**
+ * Apply a partial top-of-list following scan against an existing baseline.
+ * Merges newly captured recent follows (and updated followsYouIndicator badges)
+ * and only prunes accounts strictly above the verified scroll cutoff so older
+ * follows below where the user stopped scrolling are preserved.
+ */
+function applyPartialFollowingScan(state, scannedUsers, {
+  nowIso = new Date().toISOString(),
+} = {}) {
+  const current = normalizeFollowerCheckerState(state);
+  const hasBaseline = Boolean(current.lastFollowingScanAt)
+    || Object.keys(current.following).length > 0;
+  if (!hasBaseline) {
+    return {
+      state: current,
+      applied: false,
+      partial: true,
+      reason: 'no-baseline',
+      scannedCount: 0,
+      addedCount: 0,
+      removedCount: 0,
+      checkedRangeCount: 0,
+    };
+  }
+
+  const capturedMap = normalizeUserMap(scannedUsers);
+  const capturedOrder = Object.keys(capturedMap);
+  if (capturedOrder.length === 0) {
+    return {
+      state: current,
+      applied: false,
+      partial: true,
+      reason: 'empty',
+      scannedCount: 0,
+      addedCount: 0,
+      removedCount: 0,
+      checkedRangeCount: 0,
+    };
+  }
+
+  const now = isValidIsoTimestamp(nowIso) ? nowIso : new Date().toISOString();
+  const capturedSet = new Set(capturedOrder);
+  const baselineOrder = current.followingOrder;
+  const cutoff = findPartialScanCutoffIndex(baselineOrder, capturedSet);
+
+  const detectedRemoved = new Set();
+  if (cutoff > 0) {
+    for (let i = 0; i < cutoff; i += 1) {
+      const handle = baselineOrder[i];
+      if (!capturedSet.has(handle)) {
+        detectedRemoved.add(handle);
+      }
+    }
+  }
+
+  const nextFollowing = {};
+  const nextFirstSeen = {};
+  let addedCount = 0;
+
+  for (const handle of capturedOrder) {
+    const prev = current.following[handle];
+    nextFollowing[handle] = mergeSnapshotWithPrevious(capturedMap[handle], prev);
+    if (current.firstSeenFollowing[handle]) {
+      nextFirstSeen[handle] = current.firstSeenFollowing[handle];
+    } else {
+      nextFirstSeen[handle] = now;
+      if (!prev) addedCount += 1;
+    }
+  }
+
+  for (const handle of baselineOrder) {
+    if (capturedSet.has(handle) || detectedRemoved.has(handle)) continue;
+    if (current.following[handle]) {
+      nextFollowing[handle] = { ...current.following[handle] };
+      if (current.firstSeenFollowing[handle]) {
+        nextFirstSeen[handle] = current.firstSeenFollowing[handle];
+      }
+    }
+  }
+
+  return {
+    state: {
+      ...current,
+      lastFollowingScanAt: now,
+      following: nextFollowing,
+      followingOrder: Object.keys(nextFollowing),
+      firstSeenFollowing: nextFirstSeen,
+    },
+    applied: true,
+    partial: true,
+    reason: '',
+    scannedCount: capturedOrder.length,
+    addedCount,
+    removedCount: detectedRemoved.size,
+    checkedRangeCount: cutoff > 0 ? cutoff : 0,
   };
 }
 
@@ -442,6 +747,7 @@ function removeFromFollowing(state, rawHandle) {
   return {
     ...current,
     following: nextFollowing,
+    followingOrder: current.followingOrder.filter((item) => item !== handle),
     firstSeenFollowing: nextFirstSeen,
   };
 }

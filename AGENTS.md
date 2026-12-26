@@ -132,7 +132,7 @@ Run `npm test` first. The unit tests cover the pure shared helpers, the service-
 - Saving a hosted provider with no key is rejected with feedback and sends no request, and Magic Reply fails with the choose-a-key message instead of a request; no model still fails with the choose-a-model message.
 - Fetch Models uses the provider's model path and auth header, lists its models, and fills the first one when the model field is empty without overwriting a typed model.
 - Magic Reply uses the saved provider, endpoint, and model; an unreachable provider shows Unreachable with a clear failure; export omits API keys and import restores the other LLM settings; invalid URLs are rejected, including remote `http://`, and a version 1 config still imports.
-- Follower Checker auto-detects `@selfHandle` from `[data-testid="AppTabBar_Profile_Link"]` or saves a manual handle, scans `/<handle>/followers` (explicitly rejecting `/verified_followers`) and `/<handle>/following` in auto or manual scroll mode, discards partial/canceled/rate-limited scans without touching `unfollowedHistory`, detects churn across complete follower scans, clears re-follows, lists non-mutuals sorted by longest/alphabetical, manages VIP whitelists, and renders cached SPA-safe profile badges (`Unfollowed you`, `Not following back`, `Whitelisted`) near `[data-testid="UserName"]`.
+- Follower Checker auto-detects `@selfHandle` from `[data-testid="AppTabBar_Profile_Link"]` or saves a manual handle, scans `/<handle>/followers` (explicitly rejecting `/verified_followers`) and `/<handle>/following` in auto or manual scroll mode, discards canceled/rate-limited/first-baseline incomplete scans without touching `unfollowedHistory`, unlocks **Stop & Analyze** in manual mode once a baseline exists so partial top-of-list checks detect recent drop-offs without flagging older unreached accounts, clears re-follows, lists non-mutuals sorted by longest/alphabetical, manages VIP whitelists, and renders cached SPA-safe profile badges (`Unfollowed you`, `Not following back`, `Whitelisted`) near `[data-testid="UserName"]`.
 - No new errors in the x.com console (page and isolated contexts) or the service worker console.
 
 ## Architecture
@@ -192,7 +192,7 @@ Keep these in sync across `content.js`, `popup.js`, and `background.js`. The fee
 | `xbBuddyActiveTab` | `string` | `'feed'` | Active popup tab (`'feed'`, `'followers'`, `'voice'`, or `'setup'`) |
 | `xbBuddySetupBannerDismissed` | `boolean` | `false` | Whether the first-run AI setup banner was dismissed |
 | `xbBuddyNotification` | `object` | absent | Transient context-menu toast (`keyword`, `listType`, `duplicate`, or `error`) |
-| `xbuddy_follower_checker` | `object` | default state | Follower Checker snapshots (`selfHandle`, `lastFollowersScanAt`, `lastFollowingScanAt`, `followers`, `following`, `firstSeenFollowing`, `unfollowedHistory`, `whitelist`) |
+| `xbuddy_follower_checker` | `object` | default state | Follower Checker snapshots (`selfHandle`, `lastFollowersScanAt`, `lastFollowingScanAt`, `followers`, `following`, `followersOrder`, `followingOrder`, `firstSeenFollowing`, `unfollowedHistory`, `whitelist`) |
 | `xbuddy_follower_scan_job` | `object` | absent | Transient active Follower Checker scan job (`mode`, `scrollMode`, `step`, `selfHandle`, `tabId`, `startedAt`) |
 
 ## Code Conventions
