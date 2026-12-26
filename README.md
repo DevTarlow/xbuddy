@@ -18,7 +18,7 @@
 
 - **Keyword glow.** Add words you care about and matching posts in your timeline glow in the color you pick (green by default). Useful when you want to spot a topic without reading every post.
 - **Negative keywords.** Add words you never want to see and matching posts are hidden from the timeline. Turn the whole list off whenever you want it back.
-- **Feed rules.** Highlight or hide posts by the author's follower count, following count, following-to-followers ratio (`%`), or by a post's comments, likes, or reposts. Count rules use fewer than, more than, or an inclusive between range; ratio rules support under, over, between, and outside (plus 1:1 / 1:2 / 1:5 / 1:10 presets and an optional minimum follower count). For example, hide posts from accounts following under 50% of their followers, or hide accounts outside an 80%–120% (1:1) band.
+- **Feed rules.** Highlight or hide posts by the author's follower count, following count, following-to-followers ratio (`%`), relationship with your account (**Follows you** / **You follow**), or by a post's comments, likes, or reposts. Count rules use fewer than, more than, or an inclusive between range; ratio rules support under, over, between, and outside (plus 1:1 / 1:2 / 1:5 / 1:10 presets and an optional minimum follower count). For example, hide posts from accounts that already follow you, hide accounts following under 50% of their followers, or hide accounts outside an 80%–120% (1:1) band.
 - **Toggles.** A master switch pauses everything without losing your settings, and separate switches control positive highlighting, negative filtering, and feed rules.
 - **List controls.** Search either list, page through long lists, and clear a list in one click. Duplicate and over-long keywords are rejected with feedback.
 - **Glow color.** Pick any highlight color right next to **Highlight Words** on the **Feed** tab instead of the default green.
@@ -93,12 +93,12 @@ Both lists match whole words, case-insensitively, so `ai` will not match `rain`.
 
 When a list has items, it shows its own filter box, five-item pages, and a **Clear All** button. Search is case-insensitive, Clear All asks for a second click to confirm, keywords are capped at 100 characters, and duplicates are rejected regardless of case.
 
-### Highlight or hide posts by counts or ratio
+### Highlight or hide posts by counts, ratio, or relationship
 
 1. Click the X Buddy icon
 2. Under **Feed Rules**, choose **Hide** or **Highlight**
-3. Pick a metric: **Followers**, **Following**, **Following / Followers %**, **Comments**, **Likes**, or **Reposts**
-4. For counts, choose **fewer than**, **more than**, or **between**, and type a whole number or shorthand such as `1k` or `2.5m` (for **between**, enter a **Min** and a **Max**). For **Following / Followers %**, choose **under**, **over**, **between**, or **outside**, or click a quick preset (`1:1 (±20%)`, `1:1 (100%)`, `1:2 (50%)`, `1:5 (20%)`, `1:10 (10%)`), and optionally set **Min followers** so small accounts are skipped. A live preview shows the exact rule
+3. Pick a metric: **Followers**, **Following**, **Following / Followers %**, **Follows you**, **You follow**, **Comments**, **Likes**, or **Reposts**
+4. For counts, choose **fewer than**, **more than**, or **between**, and type a whole number or shorthand such as `1k` or `2.5m` (for **between**, enter a **Min** and a **Max**). For **Following / Followers %**, choose **under**, **over**, **between**, or **outside**, or click a quick preset (`1:1 (±20%)`, `1:1 (100%)`, `1:2 (50%)`, `1:5 (20%)`, `1:10 (10%)`), and optionally set **Min followers** so small accounts are skipped. For **Follows you** or **You follow**, pick **Yes** or **No**. A live preview shows the exact rule
 5. Click **Add Rule**
 
 Rules apply as you scroll and to posts already on the page. Add up to 20. A hide rule wins over a highlight rule, and rules are independent of the keyword lists: the Feed Rules toggle and the master toggle turn them off without deleting them.

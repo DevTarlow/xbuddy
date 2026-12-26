@@ -903,10 +903,16 @@ function normalizeMetrics(raw) {
   return {
     followers: normalizeMetricValue(source.followers),
     following: normalizeMetricValue(source.following),
+    followsYou: normalizeMetricBoolean(source.followsYou),
+    youFollow: normalizeMetricBoolean(source.youFollow),
     comments: normalizeMetricValue(source.comments),
     likes: normalizeMetricValue(source.likes),
     reposts: normalizeMetricValue(source.reposts),
   };
+}
+
+function normalizeMetricBoolean(value) {
+  return typeof value === 'boolean' ? value : null;
 }
 
 function normalizeMetricValue(value) {
@@ -933,6 +939,8 @@ function readDomEngagement(article) {
   const metrics = {
     followers: null,
     following: null,
+    followsYou: null,
+    youFollow: null,
     comments: null,
     likes: null,
     reposts: null,

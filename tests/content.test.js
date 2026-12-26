@@ -332,6 +332,8 @@ test('normalizeMetrics preserves null/empty values so DOM engagement fallback st
   assert.deepEqual({ ...normalized }, {
     followers: null,
     following: null,
+    followsYou: null,
+    youFollow: null,
     comments: null,
     likes: null,
     reposts: 0,
@@ -432,7 +434,11 @@ test('page-metrics reads 2026 Relay store records and unwraps retweets/visibilit
     ['Tweet:2:counts', { reply_count: 141, favorite_count: 173, retweet_count: 2 }],
     ['Tweet:2:core', { user_results: { __ref: 'UserResults:1' } }],
     ['UserResults:1', { result: { __ref: 'User:1' } }],
-    ['User:1', { relationship_counts: { __ref: 'User:1:rel' } }],
+    ['User:1', {
+      is_followed_by: true,
+      is_following: false,
+      relationship_counts: { __ref: 'User:1:rel' },
+    }],
     ['User:1:rel', { followers: 1534, following: 1230 }],
   ]);
 
@@ -465,8 +471,30 @@ test('page-metrics reads 2026 Relay store records and unwraps retweets/visibilit
   assert.deepEqual({ ...posted[0].metrics }, {
     followers: 1534,
     following: 1230,
+    followsYou: true,
+    youFollow: false,
     comments: 141,
     likes: 173,
     reposts: 2,
   });
+});
+
+test('applyRuleResult hides posts from accounts that follow you and leaves unknown flags alone', () => {
+  const env = createContent();
+  const li = env.document.createElement('li');
+  const post = env.document.createElement('div');
+  post.setAttribute('role', 'article');
+  li.appendChild(post);
+  env.document.body.appendChild(li);
+
+  env.content.setFeedRules([{ metric: 'followsYou', op: 'is', action: 'hide' }]);
+
+  env.content.applyRuleResult(post, { followsYou: true, youFollow: false });
+  assert.equal(li.classList.contains('xb-rule-hidden-post'), true);
+
+  env.content.applyRuleResult(post, { followsYou: false, youFollow: false });
+  assert.equal(li.classList.contains('xb-rule-hidden-post'), false);
+
+  env.content.applyRuleResult(post, { followsYou: null, youFollow: null });
+  assert.equal(li.classList.contains('xb-rule-hidden-post'), false);
 });

@@ -64,8 +64,9 @@ Run `npm test` first. The unit tests cover the pure shared helpers, the service-
 - Search filters either list (hidden when empty), pagination appears past five items, and Clear All empties the list after confirmation (hidden when empty).
 - Duplicate and over-100-character keywords are rejected with button feedback.
 - Changing the glow color updates existing and new glowing posts, and the choice survives a reload.
-- A feed rule hides matching posts by followers/following/followRatio/comments/likes/reposts, including posts loaded after the page loaded and media-only posts, with no empty row left behind.
+- A feed rule hides matching posts by followers/following/followRatio/followsYou/youFollow/comments/likes/reposts, including posts loaded after the page loaded and media-only posts, with no empty row left behind.
 - A Following / Followers % ratio rule supports under, over, between, and outside (plus 1:1 / 1:2 / 1:5 / 1:10 presets and an optional minFollowers guard), leaves 0-follower or missing-count accounts alone, treats 0 following with >0 followers as 0%, and round-trips through export/import.
+- A Follows you / You follow relationship rule hides or highlights matching accounts using Yes/No with no numeric input, leaves accounts with missing relationship flags alone, and round-trips through export/import.
 - A highlight rule glows matching posts in the chosen glow color, and removing it or disabling Feed Rules restores the post.
 - A between rule matches both the minimum and maximum counts, and a rule with a minimum greater than the maximum is rejected with feedback.
 - A rule with an unavailable metric (for example, followers or following on a post X did not expose) leaves the post alone instead of hiding or highlighting it.
@@ -173,7 +174,7 @@ Keep these in sync across `content.js`, `popup.js`, and `background.js`. The fee
 | `xbBuddyEnabled` | `boolean` | `true` | Master pause/resume |
 | `xbBuddyPositiveEnabled` | `boolean` | `true` | Positive highlighting on/off |
 | `xbBuddyNegativeEnabled` | `boolean` | `true` | Negative filtering on/off |
-| `xbBuddyFeedRules` | `object[]` | `[]` | Feed rules: `{metric, op, threshold, thresholdMax?, minFollowers?, action}` (`followers`/`following`/`followRatio`/`comments`/`likes`/`reposts`, `lt`/`gt`/`between`/`outside` where `outside` is ratio-only, `hide`/`highlight`; `thresholdMax` required for `between`/`outside`, optional `minFollowers` for `followRatio`) |
+| `xbBuddyFeedRules` | `object[]` | `[]` | Feed rules: `{metric, op, threshold?, thresholdMax?, minFollowers?, action}` (`followers`/`following`/`followRatio`/`followsYou`/`youFollow`/`comments`/`likes`/`reposts`, `lt`/`gt`/`between`/`outside` where `outside` is ratio-only, `is`/`isNot` for boolean relationship metrics, `hide`/`highlight`; `thresholdMax` required for `between`/`outside`, optional `minFollowers` for `followRatio`) |
 | `xbBuddyFeedRulesEnabled` | `boolean` | `true` | Feed-rule highlighting/filtering on/off |
 | `xbBuddyGlowColor` | `string` | `#00ff41` | Highlight color (`#rrggbb`) |
 | `xbBuddyVoiceSkill` | `string` | `DEFAULT_VOICE_PERSONA` | Persona text applied to every Magic Reply, Rewrite my draft, and Draft Post; Correct my draft uses a fixed prompt instead (the old Writing Voice key; old custom voices stay here) |

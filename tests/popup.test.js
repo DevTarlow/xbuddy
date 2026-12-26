@@ -454,3 +454,56 @@ test('ratio feed rule UI adapts operators, presets, minFollowers, and export/imp
     action: 'hide',
   });
 });
+
+test('Follows you and You follow boolean rules hide numeric inputs, preview immediately, and export/import', async () => {
+  const env = createPopup();
+  await settle();
+
+  const { popup, elements } = env;
+  elements.feedRuleAction.value = 'hide';
+  elements.feedRuleMetric.value = 'followsYou';
+  popup.updateFeedRuleMetricUI();
+
+  assert.equal(elements.feedRulePresets.hidden, true);
+  assert.equal(elements.feedRuleThreshold.style.display, 'none');
+  assert.equal(elements.feedRuleMaxRow.style.display, 'none');
+  assert.equal(elements.feedRuleMinFollowersRow.style.display, 'none');
+  assert.deepEqual(
+    elements.feedRuleOp.children.map((opt) => opt.value),
+    ['is', 'isNot']
+  );
+  assert.equal(elements.feedRuleOp.children[0].textContent, 'Yes (follows you)');
+  assert.equal(
+    elements.feedRulePreview.textContent,
+    'Preview: Hide posts from accounts that follow you'
+  );
+
+  await popup.addFeedRule();
+  assert.equal(popup.getState().feedRules.length, 1);
+  assert.deepEqual({ ...popup.getState().feedRules[0] }, {
+    metric: 'followsYou',
+    op: 'is',
+    action: 'hide',
+  });
+
+  // Switching back to a count metric restores the threshold input and count ops
+  elements.feedRuleMetric.value = 'followers';
+  popup.updateFeedRuleMetricUI();
+  assert.equal(elements.feedRuleThreshold.style.display, '');
+  assert.deepEqual(
+    elements.feedRuleOp.children.map((opt) => opt.value),
+    ['lt', 'gt', 'between']
+  );
+
+  // Export/import preserves boolean rules
+  const exported = popup.buildConfig();
+  const importEnv = createPopup();
+  await settle();
+  await importEnv.popup.importFullConfig(exported);
+  await settle();
+  assert.deepEqual({ ...importEnv.popup.getState().feedRules[0] }, {
+    metric: 'followsYou',
+    op: 'is',
+    action: 'hide',
+  });
+});

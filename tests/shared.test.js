@@ -128,6 +128,7 @@ const EXPORTS = [
   'FEED_RULE_OPS',
   'FEED_RULE_RATIO_PRESETS',
   'isRatioFeedMetric',
+  'isBooleanFeedMetric',
   'getFeedRuleOpsForMetric',
   'parseFeedRuleCount',
   'parseFeedRulePercent',
@@ -1683,4 +1684,47 @@ test('formatFeedRule prints readable sentences for ratio rules with and without 
     S.formatFeedRule({ metric: 'followRatio', op: 'gt', threshold: 100, action: 'highlight' }),
     'Highlight posts from accounts with following over 100% of followers'
   );
+});
+
+test('boolean relationship feed rules normalize, evaluate, format, and reject mismatched ops', () => {
+  assert.equal(S.isBooleanFeedMetric('followsYou'), true);
+  assert.equal(S.isBooleanFeedMetric('youFollow'), true);
+  assert.equal(S.isBooleanFeedMetric('followers'), false);
+
+  assert.deepEqual(
+    [...S.getFeedRuleOpsForMetric('followsYou').map((op) => op.id)],
+    ['is', 'isNot']
+  );
+
+  // Boolean ops rejected on non-boolean metrics, and numeric ops rejected on boolean metrics
+  assert.equal(S.normalizeFeedRule({ metric: 'followers', op: 'is', action: 'hide' }), null);
+  assert.equal(S.normalizeFeedRule({ metric: 'followsYou', op: 'lt', threshold: 1, action: 'hide' }), null);
+
+  const hideFollowsYou = S.normalizeFeedRule({ metric: 'followsYou', op: 'is', action: 'hide' });
+  assert.deepEqual({ ...hideFollowsYou }, { metric: 'followsYou', op: 'is', action: 'hide' });
+
+  const hideNotFollowingYou = S.normalizeFeedRule({ metric: 'followsYou', op: 'isNot', action: 'hide' });
+  const highlightYouFollow = S.normalizeFeedRule({ metric: 'youFollow', op: 'is', action: 'highlight' });
+  const hideYouDontFollow = S.normalizeFeedRule({ metric: 'youFollow', op: 'isNot', action: 'hide' });
+
+  // Deduplication works for boolean rules
+  assert.equal(S.normalizeFeedRules([hideFollowsYou, { ...hideFollowsYou }, hideNotFollowingYou]).length, 2);
+
+  // Evaluation: true / false / null (unknown leaves post alone)
+  assert.equal(S.evaluateFeedRule(hideFollowsYou, { followsYou: true }), true);
+  assert.equal(S.evaluateFeedRule(hideFollowsYou, { followsYou: false }), false);
+  assert.equal(S.evaluateFeedRule(hideFollowsYou, { followsYou: null }), false);
+  assert.equal(S.evaluateFeedRule(hideNotFollowingYou, { followsYou: false }), true);
+  assert.equal(S.evaluateFeedRule(hideNotFollowingYou, { followsYou: null }), false);
+  assert.equal(S.evaluateFeedRule(highlightYouFollow, { youFollow: true }), true);
+  assert.equal(S.evaluateFeedRule(hideYouDontFollow, { youFollow: false }), true);
+
+  assert.equal(S.hasMetricsForFeedRule(hideFollowsYou, { followsYou: false }), true);
+  assert.equal(S.hasMetricsForFeedRule(hideFollowsYou, { followsYou: null }), false);
+
+  // Formatting
+  assert.equal(S.formatFeedRule(hideFollowsYou), 'Hide posts from accounts that follow you');
+  assert.equal(S.formatFeedRule(hideNotFollowingYou), "Hide posts from accounts that don't follow you");
+  assert.equal(S.formatFeedRule(highlightYouFollow), 'Highlight posts from accounts you follow');
+  assert.equal(S.formatFeedRule(hideYouDontFollow), "Hide posts from accounts you don't follow");
 });

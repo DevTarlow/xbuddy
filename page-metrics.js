@@ -32,10 +32,16 @@
     return Math.round(num);
   }
 
+  function toBool(value) {
+    return typeof value === 'boolean' ? value : null;
+  }
+
   function hasAnyMetric(metrics) {
     if (!metrics) return false;
     return metrics.followers != null
       || metrics.following != null
+      || metrics.followsYou != null
+      || metrics.youFollow != null
       || metrics.comments != null
       || metrics.likes != null
       || metrics.reposts != null;
@@ -169,11 +175,14 @@
     const legacy = deref(rec.legacy) || {};
     const user = deref(deref(deref(rec.core)?.user_results)?.result);
     const relCounts = deref(user?.relationship_counts) || {};
+    const relPersp = deref(user?.relationship_perspectives) || {};
     const userLegacy = deref(user?.legacy) || {};
 
     const metrics = {
       followers: toCount(relCounts.followers ?? userLegacy.followers_count),
       following: toCount(relCounts.following ?? userLegacy.friends_count),
+      followsYou: toBool(user?.is_followed_by ?? relPersp.followed_by ?? userLegacy.followed_by),
+      youFollow: toBool(user?.is_following ?? relPersp.following ?? userLegacy.following),
       comments: toCount(counts.reply_count ?? legacy.reply_count),
       likes: toCount(counts.favorite_count ?? legacy.favorite_count),
       reposts: toCount(counts.retweet_count ?? legacy.retweet_count),
@@ -195,6 +204,8 @@
       const metrics = {
         followers: toCount(userLegacy.followers_count),
         following: toCount(userLegacy.friends_count),
+        followsYou: toBool(userLegacy.followed_by),
+        youFollow: toBool(userLegacy.following),
         comments: toCount(legacy.reply_count),
         likes: toCount(legacy.favorite_count),
         reposts: toCount(legacy.retweet_count),
