@@ -58,11 +58,15 @@ const feedRulesToggle = document.getElementById('feed-rules-toggle');
 const feedRulesCount = document.getElementById('feed-rules-count');
 const feedRuleAction = document.getElementById('feed-rule-action');
 const feedRuleMetric = document.getElementById('feed-rule-metric');
+const feedRulePresets = document.getElementById('feed-rule-presets');
 const feedRuleOp = document.getElementById('feed-rule-op');
 const feedRuleThreshold = document.getElementById('feed-rule-threshold');
 const feedRuleMaxRow = document.getElementById('feed-rule-max-row');
 const feedRuleThresholdMax = document.getElementById('feed-rule-threshold-max');
+const feedRuleMinFollowersRow = document.getElementById('feed-rule-min-followers-row');
+const feedRuleMinFollowers = document.getElementById('feed-rule-min-followers');
 const feedRulePreview = document.getElementById('feed-rule-preview');
+const feedRuleHint = document.getElementById('feed-rule-hint');
 const feedRuleAddBtn = document.getElementById('feed-rule-add-btn');
 const feedRuleListEl = document.getElementById('feed-rule-list');
 const feedRuleEmptyState = document.getElementById('feed-rule-empty-state');
@@ -167,6 +171,7 @@ let positiveSearchQuery = '';
 let negativeSearchQuery = '';
 let feedRules = [];
 let feedRulesEnabled = true;
+let lastFeedRuleIsRatio = false;
 let glowColor = DEFAULT_GLOW_COLOR;
 let activeTab = 'feed';
 let pendingImportState = null;
@@ -1535,41 +1540,135 @@ function renderNegativeKeywords() {
 }
 
 // --- Feed rules ---
-function fillRuleSelect(select, items) {
+function fillRuleSelect(select, items, labelFn = (item) => item.label) {
   select.innerHTML = '';
   for (const item of items) {
     const option = document.createElement('option');
     option.value = item.id;
-    option.textContent = item.label;
+    option.textContent = labelFn(item);
     select.appendChild(option);
   }
+  if (items.length > 0 && !items.some((item) => item.id === select.value)) {
+    select.value = items[0].id;
+  }
+}
+
+function populateFeedRuleOps() {
+  const ratio = isRatioFeedMetric(feedRuleMetric.value);
+  const ops = getFeedRuleOpsForMetric(feedRuleMetric.value);
+  const previous = feedRuleOp.value;
+  fillRuleSelect(feedRuleOp, ops, (op) => (ratio ? (op.ratioLabel || op.label) : op.label));
+  feedRuleOp.value = ops.some((op) => op.id === previous) ? previous : ops[0].id;
+}
+
+function populateFeedRulePresets() {
+  if (!feedRulePresets) return;
+  feedRulePresets.innerHTML = '';
+  for (const preset of FEED_RULE_RATIO_PRESETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rule-preset-btn';
+    btn.dataset.preset = preset.id;
+    btn.textContent = preset.label;
+    btn.addEventListener('click', () => applyFeedRuleRatioPreset(preset));
+    feedRulePresets.appendChild(btn);
+  }
+}
+
+function applyFeedRuleRatioPreset(preset) {
+  if (!preset) return;
+  if (!isRatioFeedMetric(feedRuleMetric.value)) {
+    feedRuleMetric.value = 'followRatio';
+    updateFeedRuleMetricUI();
+  }
+  const op = feedRuleAction.value === 'highlight' ? preset.highlightOp : preset.hideOp;
+  feedRuleOp.value = op;
+  feedRuleThreshold.value = String(preset.threshold);
+  feedRuleThresholdMax.value = preset.thresholdMax != null ? String(preset.thresholdMax) : '';
+  updateFeedRuleRangeUI();
 }
 
 function populateFeedRuleSelectors() {
   fillRuleSelect(feedRuleAction, FEED_RULE_ACTIONS);
   fillRuleSelect(feedRuleMetric, FEED_RULE_METRICS);
-  fillRuleSelect(feedRuleOp, FEED_RULE_OPS);
+  populateFeedRulePresets();
+  lastFeedRuleIsRatio = isRatioFeedMetric(feedRuleMetric.value);
+  updateFeedRuleMetricUI();
+}
+
+function updateFeedRuleMetricUI() {
+  const ratio = isRatioFeedMetric(feedRuleMetric.value);
+  if (ratio !== lastFeedRuleIsRatio) {
+    feedRuleThreshold.value = '';
+    feedRuleThresholdMax.value = '';
+    if (feedRuleMinFollowers) feedRuleMinFollowers.value = '';
+    lastFeedRuleIsRatio = ratio;
+  }
+
+  populateFeedRuleOps();
+  if (feedRulePresets) feedRulePresets.hidden = !ratio;
+  if (feedRuleMinFollowersRow) feedRuleMinFollowersRow.style.display = ratio ? '' : 'none';
+  if (feedRuleHint) {
+    feedRuleHint.textContent = ratio
+      ? '100% = 1:1 (following equals followers). Hide rules override highlights. Accounts with 0 followers or missing counts are left as-is.'
+      : 'Between includes both numbers. Hide rules override highlights. Posts missing a count are left as-is.';
+  }
+
   updateFeedRuleRangeUI();
 }
 
 function updateFeedRuleRangeUI() {
-  const isBetween = feedRuleOp.value === 'between';
-  feedRuleMaxRow.style.display = isBetween ? '' : 'none';
-  feedRuleThreshold.placeholder = isBetween ? 'Min (e.g. 1k)' : 'Count (e.g. 1k)';
-  feedRuleThreshold.setAttribute(
-    'aria-label',
-    isBetween ? 'Minimum count' : 'Rule threshold'
-  );
+  const ratio = isRatioFeedMetric(feedRuleMetric.value);
+  const op = getFeedRuleEntry(FEED_RULE_OPS, feedRuleOp.value);
+  const isRange = Boolean(op?.range);
+
+  feedRuleMaxRow.style.display = isRange ? '' : 'none';
+  if (ratio) {
+    feedRuleThreshold.placeholder = isRange ? 'Min % (e.g. 80%)' : 'Percent (e.g. 50%)';
+    feedRuleThreshold.setAttribute(
+      'aria-label',
+      isRange ? 'Minimum ratio percentage' : 'Ratio percentage'
+    );
+    feedRuleThresholdMax.placeholder = 'Max % (e.g. 120%)';
+    feedRuleThresholdMax.setAttribute('aria-label', 'Maximum ratio percentage');
+  } else {
+    feedRuleThreshold.placeholder = isRange ? 'Min (e.g. 1k)' : 'Count (e.g. 1k)';
+    feedRuleThreshold.setAttribute(
+      'aria-label',
+      isRange ? 'Minimum count' : 'Rule threshold'
+    );
+    feedRuleThresholdMax.placeholder = 'Max (e.g. 5k)';
+    feedRuleThresholdMax.setAttribute('aria-label', 'Maximum count');
+  }
+
   updateFeedRulePreview();
 }
 
 function updateFeedRulePreview() {
   if (!feedRulePreview) return;
-  const threshold = parseFeedRuleCount(feedRuleThreshold.value);
-  const isBetween = feedRuleOp.value === 'between';
-  const thresholdMax = isBetween ? parseFeedRuleCount(feedRuleThresholdMax.value) : null;
+  const ratio = isRatioFeedMetric(feedRuleMetric.value);
+  const op = getFeedRuleEntry(FEED_RULE_OPS, feedRuleOp.value);
+  const isRange = Boolean(op?.range);
+  const parseThreshold = ratio ? parseFeedRulePercent : parseFeedRuleCount;
 
-  if (threshold === null || (isBetween && (thresholdMax === null || threshold > thresholdMax))) {
+  const threshold = parseThreshold(feedRuleThreshold.value);
+  const thresholdMax = isRange ? parseThreshold(feedRuleThresholdMax.value) : null;
+
+  let minFollowers;
+  if (ratio && feedRuleMinFollowers) {
+    const rawMinFollowers = feedRuleMinFollowers.value.trim();
+    if (rawMinFollowers) {
+      const parsedMin = parseFeedRuleCount(rawMinFollowers);
+      if (parsedMin === null) {
+        feedRulePreview.hidden = true;
+        feedRulePreview.textContent = '';
+        return;
+      }
+      if (parsedMin > 0) minFollowers = parsedMin;
+    }
+  }
+
+  if (threshold === null || (isRange && (thresholdMax === null || threshold > thresholdMax))) {
     feedRulePreview.hidden = true;
     feedRulePreview.textContent = '';
     return;
@@ -1580,7 +1679,8 @@ function updateFeedRulePreview() {
     metric: feedRuleMetric.value,
     op: feedRuleOp.value,
     threshold,
-    ...(isBetween ? { thresholdMax } : {}),
+    ...(isRange ? { thresholdMax } : {}),
+    ...(minFollowers ? { minFollowers } : {}),
   });
   const text = previewRule ? formatFeedRule(previewRule) : '';
   feedRulePreview.hidden = !text;
@@ -1628,18 +1728,27 @@ function renderFeedRules() {
 }
 
 async function addFeedRule() {
+  const ratio = isRatioFeedMetric(feedRuleMetric.value);
+  const op = getFeedRuleEntry(FEED_RULE_OPS, feedRuleOp.value);
+  const isRange = Boolean(op?.range);
+  const parseThreshold = ratio ? parseFeedRulePercent : parseFeedRuleCount;
+
   const raw = feedRuleThreshold.value.trim();
-  const threshold = parseFeedRuleCount(raw);
-  const isBetween = feedRuleOp.value === 'between';
-  const minCount = FEED_RULE_LIMITS.thresholdMin;
-  const maxCount = FEED_RULE_LIMITS.thresholdMax;
+  const threshold = parseThreshold(raw);
 
   if (!raw || threshold === null) {
-    flashSaveFeedback(feedRuleAddBtn, isBetween ? 'Invalid minimum' : 'Invalid count');
+    flashSaveFeedback(
+      feedRuleAddBtn,
+      isRange ? 'Invalid minimum' : (ratio ? 'Invalid percent' : 'Invalid count')
+    );
     showToast(
-      isBetween
-        ? 'Enter a valid minimum (e.g. 500 or 1k)'
-        : 'Enter a valid count (e.g. 500 or 1k)',
+      ratio
+        ? (isRange
+            ? 'Enter a valid minimum percentage (0 to 10,000, e.g. 80%)'
+            : 'Enter a valid percentage (0 to 10,000, e.g. 50%)')
+        : (isRange
+            ? 'Enter a valid minimum (e.g. 500 or 1k)'
+            : 'Enter a valid count (e.g. 500 or 1k)'),
       'error'
     );
     feedRuleThreshold.focus();
@@ -1647,13 +1756,18 @@ async function addFeedRule() {
   }
 
   let thresholdMax;
-  if (isBetween) {
+  if (isRange) {
     const rawMax = feedRuleThresholdMax.value.trim();
-    const max = parseFeedRuleCount(rawMax);
+    const max = parseThreshold(rawMax);
 
-    if (!rawMax || max === null || max < minCount || max > maxCount) {
+    if (!rawMax || max === null) {
       flashSaveFeedback(feedRuleAddBtn, 'Invalid maximum');
-      showToast('Enter a valid maximum (e.g. 5000 or 5k)', 'error');
+      showToast(
+        ratio
+          ? 'Enter a valid maximum percentage (0 to 10,000, e.g. 120%)'
+          : 'Enter a valid maximum (e.g. 5000 or 5k)',
+        'error'
+      );
       feedRuleThresholdMax.focus();
       return;
     }
@@ -1668,12 +1782,28 @@ async function addFeedRule() {
     thresholdMax = max;
   }
 
+  let minFollowers;
+  if (ratio && feedRuleMinFollowers) {
+    const rawMinFollowers = feedRuleMinFollowers.value.trim();
+    if (rawMinFollowers) {
+      const parsedMin = parseFeedRuleCount(rawMinFollowers);
+      if (parsedMin === null) {
+        flashSaveFeedback(feedRuleAddBtn, 'Invalid min');
+        showToast('Enter a valid min followers count (e.g. 500 or 1k)', 'error');
+        feedRuleMinFollowers.focus();
+        return;
+      }
+      if (parsedMin > 0) minFollowers = parsedMin;
+    }
+  }
+
   const rule = normalizeFeedRule({
     metric: feedRuleMetric.value,
     op: feedRuleOp.value,
     action: feedRuleAction.value,
     threshold,
-    ...(isBetween ? { thresholdMax } : {}),
+    ...(isRange ? { thresholdMax } : {}),
+    ...(minFollowers ? { minFollowers } : {}),
   });
 
   if (!rule) {
@@ -1703,6 +1833,7 @@ async function addFeedRule() {
 
   feedRuleThreshold.value = '';
   feedRuleThresholdMax.value = '';
+  if (feedRuleMinFollowers) feedRuleMinFollowers.value = '';
   updateFeedRulePreview();
   renderFeedRules();
   showToast('Feed rule added');
@@ -1851,7 +1982,8 @@ function refreshFromState() {
   negativePage = 1;
   feedRuleThreshold.value = '';
   feedRuleThresholdMax.value = '';
-  updateFeedRuleRangeUI();
+  if (feedRuleMinFollowers) feedRuleMinFollowers.value = '';
+  updateFeedRuleMetricUI();
 
   applyMasterState();
   applyPositiveState();
@@ -2401,16 +2533,21 @@ feedRulesToggle.addEventListener('change', async () => {
 feedRuleAddBtn.addEventListener('click', addFeedRule);
 
 feedRuleAction.addEventListener('change', updateFeedRulePreview);
-feedRuleMetric.addEventListener('change', updateFeedRulePreview);
+feedRuleMetric.addEventListener('change', updateFeedRuleMetricUI);
 feedRuleOp.addEventListener('change', updateFeedRuleRangeUI);
 feedRuleThreshold.addEventListener('input', updateFeedRulePreview);
 feedRuleThresholdMax.addEventListener('input', updateFeedRulePreview);
+feedRuleMinFollowers?.addEventListener('input', updateFeedRulePreview);
 
 feedRuleThreshold.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') feedRuleAddBtn.click();
 });
 
 feedRuleThresholdMax.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') feedRuleAddBtn.click();
+});
+
+feedRuleMinFollowers?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') feedRuleAddBtn.click();
 });
 

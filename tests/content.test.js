@@ -28,6 +28,8 @@ globalThis.__content = {
   readComposerText,
   extractPostBodyText,
   insertTextIntoComposer,
+  applyRuleResult,
+  setFeedRules: (rules) => { feedRules = normalizeFeedRules(rules); },
   getNudgeBar: () => nudgeBar,
   getDraftPrompt: () => draftPromptEl,
   setInsertText: (fn) => { insertTextIntoComposer = fn; },
@@ -268,4 +270,47 @@ test('extractPostBodyText reads the 2026 tweet body without a testid', () => {
   const extracted = env.content.extractPostBodyText(article);
   assert.equal(extracted.text, 'New layout tweet');
   assert.equal(extracted.fromBody, true);
+});
+
+test('applyRuleResult evaluates followRatio rules, minFollowers, 0-follower guard, and hide precedence', () => {
+  const env = createContent();
+  const cell = env.document.createElement('div');
+  cell.setAttribute('data-testid', 'cellInnerDiv');
+  const article = env.document.createElement('article');
+  cell.appendChild(article);
+  env.document.body.appendChild(cell);
+
+  env.content.setFeedRules([
+    { metric: 'followRatio', op: 'between', threshold: 80, thresholdMax: 120, action: 'highlight' },
+    { metric: 'followRatio', op: 'lt', threshold: 50, minFollowers: 500, action: 'hide' },
+  ]);
+
+  // 100 following / 10,000 followers (1%, >= 500 followers) -> hidden on cell
+  env.content.applyRuleResult(article, { followers: 10000, following: 100 });
+  assert.equal(cell.classList.contains('xb-rule-hidden-post'), true);
+  assert.equal(article.classList.contains('xb-rule-glow-post'), false);
+
+  // Small account below minFollowers (100 followers, 10 following = 10%) -> left alone
+  env.content.applyRuleResult(article, { followers: 100, following: 10 });
+  assert.equal(cell.classList.contains('xb-rule-hidden-post'), false);
+  assert.equal(article.classList.contains('xb-rule-glow-post'), false);
+
+  // 1:1 ratio (950 following / 1,000 followers = 95%) -> highlighted
+  env.content.applyRuleResult(article, { followers: 1000, following: 950 });
+  assert.equal(cell.classList.contains('xb-rule-hidden-post'), false);
+  assert.equal(article.classList.contains('xb-rule-glow-post'), true);
+
+  // 0 followers -> left alone
+  env.content.applyRuleResult(article, { followers: 0, following: 50 });
+  assert.equal(cell.classList.contains('xb-rule-hidden-post'), false);
+  assert.equal(article.classList.contains('xb-rule-glow-post'), false);
+
+  // Hide overrides highlight when both match
+  env.content.setFeedRules([
+    { metric: 'followRatio', op: 'gt', threshold: 0, action: 'highlight' },
+    { metric: 'followRatio', op: 'outside', threshold: 80, thresholdMax: 120, action: 'hide' },
+  ]);
+  env.content.applyRuleResult(article, { followers: 1000, following: 200 });
+  assert.equal(cell.classList.contains('xb-rule-hidden-post'), true);
+  assert.equal(article.classList.contains('xb-rule-glow-post'), false);
 });

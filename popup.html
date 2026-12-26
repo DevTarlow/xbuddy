@@ -807,6 +807,35 @@
       display: none;
     }
 
+    .rule-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .rule-presets[hidden] {
+      display: none;
+    }
+
+    .rule-preset-btn {
+      padding: 3px 7px;
+      border-radius: 999px;
+      border: 1px solid #2a2d35;
+      background: #1a1d23;
+      color: #c7cbd4;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .rule-preset-btn:hover {
+      background: rgba(0, 255, 65, 0.12);
+      border-color: rgba(0, 255, 65, 0.45);
+      color: #00ff41;
+    }
+
     .setup-banner {
       display: flex;
       align-items: center;
@@ -1467,6 +1496,7 @@
           <select id="feed-rule-action" aria-label="Rule action"></select>
           <select id="feed-rule-metric" aria-label="Rule metric"></select>
         </div>
+        <div class="rule-presets" id="feed-rule-presets" role="group" aria-label="Ratio presets" hidden></div>
         <div class="input-row">
           <select id="feed-rule-op" aria-label="Rule comparison"></select>
           <input type="text" id="feed-rule-threshold" inputmode="decimal"
@@ -1476,9 +1506,13 @@
           <input type="text" id="feed-rule-threshold-max" inputmode="decimal"
             placeholder="Max (e.g. 5k)" aria-label="Maximum count" />
         </div>
+        <div class="input-row" id="feed-rule-min-followers-row" style="display:none">
+          <input type="text" id="feed-rule-min-followers" inputmode="decimal"
+            placeholder="Min followers (optional, e.g. 500)" aria-label="Minimum followers (optional)" />
+        </div>
         <div class="rule-preview" id="feed-rule-preview" hidden></div>
         <button class="btn-primary" id="feed-rule-add-btn" style="margin-bottom: 8px;">Add Rule</button>
-        <div class="section-hint" style="margin-bottom: 8px;">Between includes both numbers. Hide rules override highlights. Posts missing a count are left as-is.</div>
+        <div class="section-hint" id="feed-rule-hint" style="margin-bottom: 8px;">Between includes both numbers. Hide rules override highlights. Posts missing a count are left as-is.</div>
         <ul class="keyword-list" id="feed-rule-list" role="list" aria-label="Feed rules"></ul>
         <div class="empty-state" id="feed-rule-empty-state">No feed rules yet.</div>
         <button class="btn-outline btn-outline-danger" id="clear-feed-rules-btn" hidden>Clear All</button>

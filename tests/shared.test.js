@@ -124,7 +124,21 @@ const EXPORTS = [
   'parseGeneratedVoice',
   'countPostCharacters',
   'classifyComposerSurface',
+  'FEED_RULE_METRICS',
+  'FEED_RULE_OPS',
+  'FEED_RULE_RATIO_PRESETS',
+  'isRatioFeedMetric',
+  'getFeedRuleOpsForMetric',
   'parseFeedRuleCount',
+  'parseFeedRulePercent',
+  'normalizeFeedRule',
+  'normalizeFeedRules',
+  'feedRuleKey',
+  'computeFollowRatioPercent',
+  'hasMetricsForFeedRule',
+  'matchesFeedRule',
+  'evaluateFeedRule',
+  'formatFeedRulePercent',
   'formatFeedRule',
 ];
 
@@ -1482,4 +1496,191 @@ test('parseFeedRuleCount accepts whole numbers, commas, and K/M/B shorthand', ()
   assert.equal(S.parseFeedRuleCount('-10'), null);
   assert.equal(S.parseFeedRuleCount('2b'), null);
   assert.equal(S.parseFeedRuleCount('abc'), null);
+});
+
+test('parseFeedRulePercent accepts 0 to 10000 with optional % and up to two decimals', () => {
+  assert.equal(S.parseFeedRulePercent('0'), 0);
+  assert.equal(S.parseFeedRulePercent('50'), 50);
+  assert.equal(S.parseFeedRulePercent('50%'), 50);
+  assert.equal(S.parseFeedRulePercent(' 100 % '), 100);
+  assert.equal(S.parseFeedRulePercent('12.5%'), 12.5);
+  assert.equal(S.parseFeedRulePercent('0.25'), 0.25);
+  assert.equal(S.parseFeedRulePercent('10000%'), 10000);
+  assert.equal(S.parseFeedRulePercent(80), 80);
+  assert.equal(S.parseFeedRulePercent(12.34), 12.34);
+
+  assert.equal(S.parseFeedRulePercent(''), null);
+  assert.equal(S.parseFeedRulePercent('%'), null);
+  assert.equal(S.parseFeedRulePercent('-5'), null);
+  assert.equal(S.parseFeedRulePercent('10001'), null);
+  assert.equal(S.parseFeedRulePercent('12.345'), null);
+  assert.equal(S.parseFeedRulePercent(12.345), null);
+  assert.equal(S.parseFeedRulePercent('1k'), null);
+  assert.equal(S.parseFeedRulePercent('abc'), null);
+});
+
+test('ratio feed rules normalize, reject invalid ops/ranges, and deduplicate with minFollowers', () => {
+  assert.equal(S.isRatioFeedMetric('followRatio'), true);
+  assert.equal(S.isRatioFeedMetric('followers'), false);
+  assert.deepEqual(
+    [...S.getFeedRuleOpsForMetric('followers').map((op) => op.id)],
+    ['lt', 'gt', 'between']
+  );
+  assert.deepEqual(
+    [...S.getFeedRuleOpsForMetric('followRatio').map((op) => op.id)],
+    ['lt', 'gt', 'between', 'outside']
+  );
+
+  // outside is only valid on followRatio
+  assert.equal(
+    S.normalizeFeedRule({ metric: 'followers', op: 'outside', threshold: 100, thresholdMax: 500, action: 'hide' }),
+    null
+  );
+
+  const lowRatio = S.normalizeFeedRule({
+    metric: 'followRatio',
+    op: 'lt',
+    threshold: '50%',
+    minFollowers: 500,
+    action: 'hide',
+  });
+  assert.deepEqual({ ...lowRatio }, {
+    metric: 'followRatio',
+    op: 'lt',
+    threshold: 50,
+    minFollowers: 500,
+    action: 'hide',
+  });
+
+  // minFollowers = 0 is canonicalized away
+  const noMin = S.normalizeFeedRule({
+    metric: 'followRatio',
+    op: 'lt',
+    threshold: 50,
+    minFollowers: 0,
+    action: 'hide',
+  });
+  assert.deepEqual({ ...noMin }, {
+    metric: 'followRatio',
+    op: 'lt',
+    threshold: 50,
+    action: 'hide',
+  });
+  assert.notEqual(S.feedRuleKey(lowRatio), S.feedRuleKey(noMin));
+
+  // Invalid minFollowers fails normalization
+  assert.equal(
+    S.normalizeFeedRule({ metric: 'followRatio', op: 'lt', threshold: 50, minFollowers: 'nope', action: 'hide' }),
+    null
+  );
+
+  // Inverted range fails normalization
+  assert.equal(
+    S.normalizeFeedRule({ metric: 'followRatio', op: 'outside', threshold: 120, thresholdMax: 80, action: 'hide' }),
+    null
+  );
+
+  // Deduplication keeps distinct minFollowers and drops exact duplicates
+  const normalized = S.normalizeFeedRules([
+    lowRatio,
+    { ...lowRatio },
+    noMin,
+    { metric: 'followRatio', op: 'outside', threshold: 80, thresholdMax: 120, action: 'hide' },
+  ]);
+  assert.equal(normalized.length, 3);
+});
+
+test('evaluateFeedRule handles followRatio operators, boundaries, minFollowers, and edge cases', () => {
+  const hideUnder50 = S.normalizeFeedRule({
+    metric: 'followRatio',
+    op: 'lt',
+    threshold: 50,
+    action: 'hide',
+  });
+  const hideOutsideBand = S.normalizeFeedRule({
+    metric: 'followRatio',
+    op: 'outside',
+    threshold: 80,
+    thresholdMax: 120,
+    action: 'hide',
+  });
+  const highlightBetweenBand = S.normalizeFeedRule({
+    metric: 'followRatio',
+    op: 'between',
+    threshold: 80,
+    thresholdMax: 120,
+    action: 'highlight',
+  });
+  const hideUnder50Min1k = S.normalizeFeedRule({
+    metric: 'followRatio',
+    op: 'lt',
+    threshold: 50,
+    minFollowers: 1000,
+    action: 'hide',
+  });
+
+  // 100 following / 10,000 followers = 1%
+  assert.equal(S.computeFollowRatioPercent({ followers: 10000, following: 100 }), 1);
+  assert.equal(S.evaluateFeedRule(hideUnder50, { followers: 10000, following: 100 }), true);
+  assert.equal(S.evaluateFeedRule(hideOutsideBand, { followers: 10000, following: 100 }), true);
+  assert.equal(S.evaluateFeedRule(highlightBetweenBand, { followers: 10000, following: 100 }), false);
+
+  // 0 following / 500 followers = 0% (still matches under 50% and outside 80-120%)
+  assert.equal(S.computeFollowRatioPercent({ followers: 500, following: 0 }), 0);
+  assert.equal(S.evaluateFeedRule(hideUnder50, { followers: 500, following: 0 }), true);
+  assert.equal(S.evaluateFeedRule(hideOutsideBand, { followers: 500, following: 0 }), true);
+
+  // Exact boundaries: lt/gt/outside are strict, between is inclusive
+  assert.equal(S.evaluateFeedRule(hideUnder50, { followers: 1000, following: 500 }), false); // 50%
+  assert.equal(S.evaluateFeedRule(hideUnder50, { followers: 1000, following: 499 }), true);  // 49.9%
+  assert.equal(S.evaluateFeedRule(hideOutsideBand, { followers: 1000, following: 800 }), false); // 80%
+  assert.equal(S.evaluateFeedRule(hideOutsideBand, { followers: 1000, following: 1200 }), false); // 120%
+  assert.equal(S.evaluateFeedRule(hideOutsideBand, { followers: 1000, following: 1201 }), true);  // 120.1%
+  assert.equal(S.evaluateFeedRule(highlightBetweenBand, { followers: 1000, following: 800 }), true);
+  assert.equal(S.evaluateFeedRule(highlightBetweenBand, { followers: 1000, following: 1200 }), true);
+
+  // Accounts following more than their followers (200%): kept by under-50%, hidden by outside 80-120%
+  assert.equal(S.evaluateFeedRule(hideUnder50, { followers: 500, following: 1000 }), false);
+  assert.equal(S.evaluateFeedRule(hideOutsideBand, { followers: 500, following: 1000 }), true);
+
+  // minFollowers guard skips small accounts and applies at >= threshold
+  assert.equal(S.evaluateFeedRule(hideUnder50Min1k, { followers: 999, following: 10 }), false);
+  assert.equal(S.evaluateFeedRule(hideUnder50Min1k, { followers: 1000, following: 10 }), true);
+
+  // 0 followers or missing counts leave the post alone
+  assert.equal(S.computeFollowRatioPercent({ followers: 0, following: 50 }), null);
+  assert.equal(S.computeFollowRatioPercent({ followers: 0, following: 0 }), null);
+  assert.equal(S.evaluateFeedRule(hideUnder50, { followers: 0, following: 50 }), false);
+  assert.equal(S.evaluateFeedRule(hideOutsideBand, { followers: 0, following: 0 }), false);
+  assert.equal(S.evaluateFeedRule(hideUnder50, { followers: 1000, following: null }), false);
+  assert.equal(S.evaluateFeedRule(hideUnder50, { followers: null, following: 10 }), false);
+
+  // hasMetricsForFeedRule requires both followers and following for followRatio,
+  // and treats 0 followers as present (no needless retry)
+  assert.equal(S.hasMetricsForFeedRule(hideUnder50, { followers: 0, following: 10 }), true);
+  assert.equal(S.hasMetricsForFeedRule(hideUnder50, { followers: 100, following: null }), false);
+  assert.equal(S.hasMetricsForFeedRule(hideUnder50, { followers: null, following: 100 }), false);
+});
+
+test('formatFeedRule prints readable sentences for ratio rules with and without minFollowers', () => {
+  assert.equal(
+    S.formatFeedRule({ metric: 'followRatio', op: 'lt', threshold: 50, action: 'hide' }),
+    'Hide posts from accounts with following under 50% of followers'
+  );
+  assert.equal(
+    S.formatFeedRule({ metric: 'followRatio', op: 'lt', threshold: 12.5, minFollowers: 1000, action: 'hide' }),
+    'Hide posts from accounts with following under 12.5% of followers (min 1,000 followers)'
+  );
+  assert.equal(
+    S.formatFeedRule({ metric: 'followRatio', op: 'outside', threshold: 80, thresholdMax: 120, action: 'hide' }),
+    'Hide posts from accounts with following outside 80%–120% of followers'
+  );
+  assert.equal(
+    S.formatFeedRule({ metric: 'followRatio', op: 'between', threshold: 80, thresholdMax: 120, action: 'highlight' }),
+    'Highlight posts from accounts with following between 80% and 120% of followers'
+  );
+  assert.equal(
+    S.formatFeedRule({ metric: 'followRatio', op: 'gt', threshold: 100, action: 'highlight' }),
+    'Highlight posts from accounts with following over 100% of followers'
+  );
 });

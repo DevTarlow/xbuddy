@@ -21,6 +21,10 @@ globalThis.__popup = {
   consumeConfirmArm,
   resetConfirmArm,
   importFullConfig,
+  buildConfig,
+  addFeedRule,
+  updateFeedRuleMetricUI,
+  updateFeedRuleRangeUI,
   updateToneEditor,
   readPopupQueryParam,
   getImportHandoffTarget,
@@ -28,6 +32,7 @@ globalThis.__popup = {
     activeTab,
     setupBannerDismissed,
     keywords,
+    feedRules,
     isTabMode,
     importHandoffTarget,
   }),
@@ -40,6 +45,18 @@ globalThis.__popup = {
     tabPanelFollowers,
     tabPanelVoice,
     tabPanelSetup,
+    feedRuleAction,
+    feedRuleMetric,
+    feedRulePresets,
+    feedRuleOp,
+    feedRuleThreshold,
+    feedRuleMaxRow,
+    feedRuleThresholdMax,
+    feedRuleMinFollowersRow,
+    feedRuleMinFollowers,
+    feedRulePreview,
+    feedRuleAddBtn,
+    feedRuleListEl,
     aiSetupBanner,
     deleteToneBtn,
     importHandoffBanner,
@@ -349,4 +366,91 @@ test('a valid tab query overrides the saved tab', async () => {
   assert.equal(env.elements.tabPanelSetup.hidden, false);
   assert.equal(env.elements.tabPanelFeed.hidden, true);
   assert.equal(env.elements.mainTabSetup.getAttribute('aria-selected'), 'true');
+});
+
+test('ratio feed rule UI adapts operators, presets, minFollowers, and export/import', async () => {
+  const env = createPopup();
+  await settle();
+
+  const { popup, elements } = env;
+  // Default metric is count-based: presets and minFollowers are hidden, no "outside" op
+  assert.equal(elements.feedRulePresets.hidden, true);
+  assert.equal(elements.feedRuleMinFollowersRow.style.display, 'none');
+  assert.deepEqual(
+    elements.feedRuleOp.children.map((opt) => opt.value),
+    ['lt', 'gt', 'between']
+  );
+
+  // Switch to Following / Followers %
+  elements.feedRuleMetric.value = 'followRatio';
+  popup.updateFeedRuleMetricUI();
+
+  assert.equal(elements.feedRulePresets.hidden, false);
+  assert.equal(elements.feedRuleMinFollowersRow.style.display, '');
+  assert.deepEqual(
+    elements.feedRuleOp.children.map((opt) => opt.value),
+    ['lt', 'gt', 'between', 'outside']
+  );
+  assert.equal(elements.feedRuleOp.children[0].textContent, 'under');
+
+  // Click 1:1 (±20%) preset while Action = Hide -> outside 80%–120%
+  elements.feedRuleAction.value = 'hide';
+  const bandPreset = elements.feedRulePresets.children.find(
+    (btn) => btn.dataset.preset === '1to1-band'
+  );
+  assert.ok(bandPreset);
+  bandPreset.click();
+
+  assert.equal(elements.feedRuleOp.value, 'outside');
+  assert.equal(elements.feedRuleThreshold.value, '80');
+  assert.equal(elements.feedRuleThresholdMax.value, '120');
+  assert.equal(elements.feedRuleMaxRow.style.display, '');
+  assert.equal(
+    elements.feedRulePreview.textContent,
+    'Preview: Hide posts from accounts with following outside 80%–120% of followers'
+  );
+
+  // Add optional min followers and save rule
+  elements.feedRuleMinFollowers.value = '1k';
+  await popup.addFeedRule();
+
+  assert.equal(popup.getState().feedRules.length, 1);
+  assert.deepEqual({ ...popup.getState().feedRules[0] }, {
+    metric: 'followRatio',
+    op: 'outside',
+    threshold: 80,
+    thresholdMax: 120,
+    minFollowers: 1000,
+    action: 'hide',
+  });
+
+  // Clicking 1:1 (±20%) with Highlight switches op to between
+  elements.feedRuleAction.value = 'highlight';
+  bandPreset.click();
+  assert.equal(elements.feedRuleOp.value, 'between');
+
+  // Switching back to a count metric removes "outside" and resets op to "lt"
+  elements.feedRuleOp.value = 'outside';
+  elements.feedRuleMetric.value = 'followers';
+  popup.updateFeedRuleMetricUI();
+  assert.equal(elements.feedRulePresets.hidden, true);
+  assert.equal(elements.feedRuleMinFollowersRow.style.display, 'none');
+  assert.equal(elements.feedRuleOp.value, 'lt');
+  assert.equal(elements.feedRuleThreshold.value, '');
+
+  // Export/import round-trips ratio rules cleanly
+  const exported = popup.buildConfig();
+  const importEnv = createPopup();
+  await settle();
+  await importEnv.popup.importFullConfig(exported);
+  await settle();
+  assert.equal(importEnv.popup.getState().feedRules.length, 1);
+  assert.deepEqual({ ...importEnv.popup.getState().feedRules[0] }, {
+    metric: 'followRatio',
+    op: 'outside',
+    threshold: 80,
+    thresholdMax: 120,
+    minFollowers: 1000,
+    action: 'hide',
+  });
 });

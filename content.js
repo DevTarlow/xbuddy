@@ -789,7 +789,7 @@ function scheduleFeedRules(container) {
 
     // X may not have mounted the post data on the first request. Retry once
     // so a rule is not skipped for a post that is still rendering.
-    const needsRetry = feedRules.some((rule) => metrics[rule.metric] == null);
+    const needsRetry = feedRules.some((rule) => !hasMetricsForFeedRule(rule, metrics));
     if (!needsRetry || article.hasAttribute(METRICS_RETRIED_ATTR)) return;
 
     article.setAttribute(METRICS_RETRIED_ATTR, '1');
@@ -1017,9 +1017,7 @@ function applyRuleResult(container, metrics) {
   let highlightRule = null;
 
   for (const rule of feedRules) {
-    const value = metrics[rule.metric];
-    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
-    if (!matchesFeedRule(rule, value)) continue;
+    if (!evaluateFeedRule(rule, metrics)) continue;
 
     if (rule.action === 'hide') {
       hideRule = rule;

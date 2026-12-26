@@ -346,23 +346,47 @@ function normalizeLlmSettings(raw) {
 }
 
 // ===== Feed rules =====
-// Rules compare exact counts. lt/gt are strict; between includes both ends.
-// Unknown counts never match. A hide rule always wins over a highlight rule.
+// Rules compare exact counts or account following/followers percentages.
+// lt/gt/outside are strict; between includes both ends. Unknown counts (and
+// 0-follower ratios) never match. A hide rule always wins over a highlight rule.
 const FEED_RULES_KEY = 'xbBuddyFeedRules';
 const FEED_RULES_ENABLED_KEY = 'xbBuddyFeedRulesEnabled';
 
 const FEED_RULE_METRICS = Object.freeze([
   { id: 'followers', label: 'Followers', noun: 'followers', fromAccounts: true },
   { id: 'following', label: 'Following', noun: 'following', fromAccounts: true },
+  {
+    id: 'followRatio',
+    label: 'Following / Followers %',
+    noun: 'following/followers ratio',
+    fromAccounts: true,
+    isRatio: true,
+  },
   { id: 'comments', label: 'Comments', noun: 'comments', fromAccounts: false },
   { id: 'likes', label: 'Likes', noun: 'likes', fromAccounts: false },
   { id: 'reposts', label: 'Reposts', noun: 'reposts', fromAccounts: false },
 ]);
 
 const FEED_RULE_OPS = Object.freeze([
-  { id: 'lt', label: 'fewer than' },
-  { id: 'gt', label: 'more than' },
-  { id: 'between', label: 'between', range: true },
+  { id: 'lt', label: 'fewer than', ratioLabel: 'under' },
+  { id: 'gt', label: 'more than', ratioLabel: 'over' },
+  { id: 'between', label: 'between', ratioLabel: 'between', range: true },
+  { id: 'outside', label: 'outside', ratioLabel: 'outside', range: true, ratioOnly: true },
+]);
+
+const FEED_RULE_RATIO_PRESETS = Object.freeze([
+  {
+    id: '1to1-band',
+    label: '1:1 (±20%)',
+    hideOp: 'outside',
+    highlightOp: 'between',
+    threshold: 80,
+    thresholdMax: 120,
+  },
+  { id: '1to1', label: '1:1 (100%)', hideOp: 'lt', highlightOp: 'gt', threshold: 100 },
+  { id: '1to2', label: '1:2 (50%)', hideOp: 'lt', highlightOp: 'gt', threshold: 50 },
+  { id: '1to5', label: '1:5 (20%)', hideOp: 'lt', highlightOp: 'gt', threshold: 20 },
+  { id: '1to10', label: '1:10 (10%)', hideOp: 'lt', highlightOp: 'gt', threshold: 10 },
 ]);
 
 const FEED_RULE_ACTIONS = Object.freeze([
@@ -374,10 +398,21 @@ const FEED_RULE_LIMITS = Object.freeze({
   maxRules: 20,
   thresholdMin: 0,
   thresholdMax: 1000000000,
+  ratioPercentMin: 0,
+  ratioPercentMax: 10000,
 });
 
 function getFeedRuleEntry(list, id) {
   return list.find((item) => item.id === id) || null;
+}
+
+function isRatioFeedMetric(metricId) {
+  return Boolean(getFeedRuleEntry(FEED_RULE_METRICS, metricId)?.isRatio);
+}
+
+function getFeedRuleOpsForMetric(metricId) {
+  if (isRatioFeedMetric(metricId)) return FEED_RULE_OPS;
+  return FEED_RULE_OPS.filter((op) => !op.ratioOnly);
 }
 
 function normalizeRuleCount(raw) {
@@ -388,6 +423,21 @@ function normalizeRuleCount(raw) {
     FEED_RULE_LIMITS.thresholdMax,
     Math.max(FEED_RULE_LIMITS.thresholdMin, Math.round(num))
   );
+}
+
+function normalizeRulePercent(raw) {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().replace(/%$/, '').trim();
+    if (!trimmed) return null;
+    raw = Number(trimmed);
+  }
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num)) return null;
+  const clamped = Math.min(
+    FEED_RULE_LIMITS.ratioPercentMax,
+    Math.max(FEED_RULE_LIMITS.ratioPercentMin, num)
+  );
+  return Math.round(clamped * 100) / 100;
 }
 
 // Parse user-entered feed-rule thresholds, accepting commas and K/M/B suffixes
@@ -413,29 +463,66 @@ function parseFeedRuleCount(raw) {
   return value;
 }
 
+// Parse user-entered ratio percentages, accepting an optional trailing "%" and
+// up to two decimal places (for example "50", "50%", "100%", "12.5%").
+function parseFeedRulePercent(raw) {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null;
+    if (raw < FEED_RULE_LIMITS.ratioPercentMin || raw > FEED_RULE_LIMITS.ratioPercentMax) {
+      return null;
+    }
+    const rounded = Math.round(raw * 100) / 100;
+    if (Math.abs(raw - rounded) > 1e-9) return null;
+    return rounded;
+  }
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().replace(/\s+/g, '').replace(/%$/, '');
+  if (!normalized) return null;
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
+
+  const value = Number(normalized);
+  if (!Number.isFinite(value)) return null;
+  if (value < FEED_RULE_LIMITS.ratioPercentMin || value > FEED_RULE_LIMITS.ratioPercentMax) {
+    return null;
+  }
+  return Math.round(value * 100) / 100;
+}
+
 function normalizeFeedRule(raw) {
   if (!raw || typeof raw !== 'object') return null;
 
   const metric = getFeedRuleEntry(FEED_RULE_METRICS, raw.metric);
   const op = getFeedRuleEntry(FEED_RULE_OPS, raw.op);
   const action = getFeedRuleEntry(FEED_RULE_ACTIONS, raw.action);
-  const threshold = normalizeRuleCount(raw.threshold);
+  if (!metric || !op || !action) return null;
+  if (op.ratioOnly && !metric.isRatio) return null;
 
-  if (!metric || !op || !action || threshold === null) return null;
+  const normalizeThreshold = metric.isRatio ? normalizeRulePercent : normalizeRuleCount;
+  const threshold = normalizeThreshold(raw.threshold);
+  if (threshold === null) return null;
 
-  if (!op.range) {
-    return { metric: metric.id, op: op.id, threshold, action: action.id };
+  const rule = { metric: metric.id, op: op.id, threshold, action: action.id };
+
+  if (op.range) {
+    const thresholdMax = normalizeThreshold(raw.thresholdMax);
+    if (thresholdMax === null || threshold > thresholdMax) return null;
+    rule.thresholdMax = thresholdMax;
   }
 
-  const thresholdMax = normalizeRuleCount(raw.thresholdMax);
-  if (thresholdMax === null || threshold > thresholdMax) return null;
+  if (metric.isRatio && raw.minFollowers !== undefined && raw.minFollowers !== null && raw.minFollowers !== '') {
+    const minFollowers = normalizeRuleCount(raw.minFollowers);
+    if (minFollowers === null) return null;
+    if (minFollowers > 0) rule.minFollowers = minFollowers;
+  }
 
-  return { metric: metric.id, op: op.id, threshold, thresholdMax, action: action.id };
+  return rule;
 }
 
 function feedRuleKey(rule) {
-  const max = rule.op === 'between' ? `|${rule.thresholdMax}` : '';
-  return `${rule.metric}|${rule.op}|${rule.threshold}${max}|${rule.action}`;
+  const op = getFeedRuleEntry(FEED_RULE_OPS, rule.op);
+  const max = op?.range ? `|${rule.thresholdMax}` : '';
+  const minFollowers = rule.minFollowers > 0 ? `|mf:${rule.minFollowers}` : '';
+  return `${rule.metric}|${rule.op}|${rule.threshold}${max}${minFollowers}|${rule.action}`;
 }
 
 function normalizeFeedRules(raw) {
@@ -459,6 +546,24 @@ function normalizeFeedRules(raw) {
   return out;
 }
 
+function computeFollowRatioPercent(metrics) {
+  if (!metrics || typeof metrics !== 'object') return null;
+  const followers = metrics.followers;
+  const following = metrics.following;
+  if (typeof followers !== 'number' || !Number.isFinite(followers) || followers <= 0) return null;
+  if (typeof following !== 'number' || !Number.isFinite(following) || following < 0) return null;
+  return (following / followers) * 100;
+}
+
+function hasMetricsForFeedRule(rule, metrics) {
+  if (!rule || !metrics || typeof metrics !== 'object') return false;
+  if (isRatioFeedMetric(rule.metric)) {
+    return typeof metrics.followers === 'number' && Number.isFinite(metrics.followers)
+      && typeof metrics.following === 'number' && Number.isFinite(metrics.following);
+  }
+  return typeof metrics[rule.metric] === 'number' && Number.isFinite(metrics[rule.metric]);
+}
+
 function matchesFeedRule(rule, value) {
   if (!rule || typeof value !== 'number' || !Number.isFinite(value)) return false;
 
@@ -469,7 +574,39 @@ function matchesFeedRule(rule, value) {
       && value <= rule.thresholdMax;
   }
 
+  if (rule.op === 'outside') {
+    return typeof rule.thresholdMax === 'number'
+      && Number.isFinite(rule.thresholdMax)
+      && (value < rule.threshold || value > rule.thresholdMax);
+  }
+
   return rule.op === 'lt' ? value < rule.threshold : value > rule.threshold;
+}
+
+function evaluateFeedRule(rule, metrics) {
+  if (!rule || !metrics || typeof metrics !== 'object') return false;
+
+  if (isRatioFeedMetric(rule.metric)) {
+    if (rule.minFollowers > 0) {
+      const followers = metrics.followers;
+      if (typeof followers !== 'number' || !Number.isFinite(followers) || followers < rule.minFollowers) {
+        return false;
+      }
+    }
+    const ratioPercent = computeFollowRatioPercent(metrics);
+    if (ratioPercent === null) return false;
+    return matchesFeedRule(rule, ratioPercent);
+  }
+
+  const value = metrics[rule.metric];
+  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  return matchesFeedRule(rule, value);
+}
+
+function formatFeedRulePercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '';
+  const rounded = Math.round(value * 100) / 100;
+  return `${rounded.toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
 }
 
 function formatFeedRule(rule) {
@@ -477,6 +614,25 @@ function formatFeedRule(rule) {
   const op = getFeedRuleEntry(FEED_RULE_OPS, rule.op);
   const action = getFeedRuleEntry(FEED_RULE_ACTIONS, rule.action);
   if (!metric || !op || !action) return '';
+
+  if (metric.isRatio) {
+    const minPct = formatFeedRulePercent(rule.threshold);
+    const minFollowersSuffix = rule.minFollowers > 0
+      ? ` (min ${rule.minFollowers.toLocaleString('en-US')} followers)`
+      : '';
+
+    if (op.range) {
+      if (typeof rule.thresholdMax !== 'number' || !Number.isFinite(rule.thresholdMax)) return '';
+      const maxPct = formatFeedRulePercent(rule.thresholdMax);
+      if (op.id === 'outside') {
+        return `${action.label} posts from accounts with following outside ${minPct}–${maxPct} of followers${minFollowersSuffix}`;
+      }
+      return `${action.label} posts from accounts with following between ${minPct} and ${maxPct} of followers${minFollowersSuffix}`;
+    }
+
+    const opLabel = op.ratioLabel || op.label;
+    return `${action.label} posts from accounts with following ${opLabel} ${minPct} of followers${minFollowersSuffix}`;
+  }
 
   const min = rule.threshold.toLocaleString('en-US');
   if (rule.op === 'between') {
