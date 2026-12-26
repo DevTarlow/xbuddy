@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X Buddy",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "Highlight, hide, and filter posts on X/Twitter, with AI-powered replies and drafts from your choice of LLM provider.",
   "icons": {
     "16": "icons/icon16.png",

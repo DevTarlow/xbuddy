@@ -301,12 +301,10 @@ Each tone's instruction is saved separately and added after your Persona and rul
 | Follower scan aborted with a rate-limit or retry prompt | X throttled the scroll. Wait a few minutes before scanning again, or switch to **Manual scroll** so you can pace scrolling yourself and click **Save Scan** at the bottom. Partial scans are never saved to unfollow history. |
 | Profile badge does not appear on X | Make sure the master switch is on and you have run at least one **Scan Following** (and **Scan Followers** for unfollow history). Badges come strictly from your cached local scans. |
 
-## What's new in 1.9.1
+## What's new in 1.9.2
 
-- **Local-first Follower Checker.** Track your X followers and following snapshots locally in Chrome storage with zero external APIs and no automated follow or unfollow actions.
-- **Unfollowed churn, Not Back & VIPs.** Detect unfollows across complete follower scans, sort non-mutuals by **Following longest** or **Alphabetical**, clear manually unfollowed accounts with **×**, and whitelist VIP accounts.
-- **Auto-scroll & Manual scroll modes.** Auto-scroll runs with randomized 2.2–4.5s delays and periodic pauses (plus a **Stop** button), or switch to **Manual scroll** to scroll yourself and unlock **Save Scan** at the end of the list.
-- **2026 & classic X support.** Captures users on both X's 2026 layout and classic layout, explicitly targets `/followers` (never `/verified_followers`), aborts cleanly on rate-limit or retry prompts without corrupting diffs, and shows cached profile badges (**Unfollowed you**, **Not following back**, **Whitelisted**).
+- **Following / Followers % feed rules.** Filter or highlight posts by an account's following-to-followers ratio (`under`, `over`, `between`, and `outside`), with quick `1:1 (±20%)`, `1:1 (100%)`, `1:2 (50%)`, `1:5 (20%)`, and `1:10 (10%)` presets and an optional **Min followers** guard so small accounts are skipped.
+- **2026 X Relay feed-rule metrics.** Feed rules now read follower, following, comment, like, and repost counts directly from X's 2026 Relay store (while keeping the classic fallback), hide standalone 2026 post rows cleanly without breaking multi-post threads, and no longer coerce missing counts to `0`.
 
 ## Status
 
@@ -314,7 +312,7 @@ X Buddy is an early build. What is done and what is next:
 
 - [x] Keyword highlighting
 - [x] Negative keyword filtering
-- [x] Feed rules for follower, following, and engagement counts
+- [x] Feed rules for follower, following, following/followers ratio (`%`), and engagement counts
 - [x] Master, positive, negative, and feed-rule toggles
 - [x] Keyword search, pagination, and clear-all controls
 - [x] Configurable glow color
@@ -332,7 +330,7 @@ X Buddy is an early build. What is done and what is next:
 - [x] Adjustable reply length
 - [x] LLM provider picker with per-provider API keys, URL, model, and generation options
 - [x] Local-first Follower Checker (unfollowed churn, non-mutuals, VIP whitelist, and profile badges)
-- [x] Support X's 2026 web layout (composers, tweet text, and Follower Checker)
+- [x] Support X's 2026 web layout (composers, tweet text, feed rules, and Follower Checker)
 - [ ] Chrome Web Store release
 
 X rolled out a new web layout for logged-in users in 2026 that removed many classic `data-testid` attributes. X Buddy supports both the classic layout and the 2026 layout for keyword highlights, mutes, Magic Reply, Draft Post, and Follower Checker; follower and following counts on feed rules still depend on X exposing post data.
