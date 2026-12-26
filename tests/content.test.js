@@ -29,6 +29,10 @@ globalThis.__content = {
   extractPostBodyText,
   insertTextIntoComposer,
   applyRuleResult,
+  normalizeMetrics,
+  fillMissingMetricsFromDom,
+  getHideTarget,
+  scanAllPosts,
   setFeedRules: (rules) => { feedRules = normalizeFeedRules(rules); },
   getNudgeBar: () => nudgeBar,
   getDraftPrompt: () => draftPromptEl,
@@ -313,4 +317,156 @@ test('applyRuleResult evaluates followRatio rules, minFollowers, 0-follower guar
   env.content.applyRuleResult(article, { followers: 1000, following: 200 });
   assert.equal(cell.classList.contains('xb-rule-hidden-post'), true);
   assert.equal(article.classList.contains('xb-rule-glow-post'), false);
+});
+
+test('normalizeMetrics preserves null/empty values so DOM engagement fallback still runs', () => {
+  const env = createContent();
+  const normalized = env.content.normalizeMetrics({
+    followers: null,
+    following: undefined,
+    comments: '',
+    likes: false,
+    reposts: 0,
+  });
+
+  assert.deepEqual({ ...normalized }, {
+    followers: null,
+    following: null,
+    comments: null,
+    likes: null,
+    reposts: 0,
+  });
+
+  const article = env.document.createElement('div');
+  article.setAttribute('role', 'article');
+  const group = env.document.createElement('div');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', '42 replies, 5 reposts, 99 likes');
+  const replyBtn = env.document.createElement('button');
+  replyBtn.setAttribute('aria-label', '42 Replies. Reply');
+  group.appendChild(replyBtn);
+  article.appendChild(group);
+
+  env.content.fillMissingMetricsFromDom(article, normalized);
+  assert.equal(normalized.comments, 42);
+  assert.equal(normalized.likes, 99);
+  assert.equal(normalized.reposts, 0);
+  assert.equal(normalized.followers, null);
+  assert.equal(normalized.following, null);
+});
+
+test('getHideTarget hides standalone 2026 <li> rows but scopes multi-post threads to [role=article]', () => {
+  const env = createContent();
+
+  // Standalone 2026 timeline item: ul > li > div[role="article"] > article
+  const standaloneLi = env.document.createElement('li');
+  const standalonePost = env.document.createElement('div');
+  standalonePost.setAttribute('role', 'article');
+  const standaloneInner = env.document.createElement('article');
+  standalonePost.appendChild(standaloneInner);
+  standaloneLi.appendChild(standalonePost);
+  env.document.body.appendChild(standaloneLi);
+
+  assert.equal(env.content.getHideTarget(standalonePost), standaloneLi);
+  assert.equal(env.content.getHideTarget(standaloneInner), standaloneLi);
+
+  // Multi-post thread <li>: hides only the targeted [role="article"]
+  const threadLi = env.document.createElement('li');
+  const firstPost = env.document.createElement('div');
+  firstPost.setAttribute('role', 'article');
+  const secondPost = env.document.createElement('div');
+  secondPost.setAttribute('role', 'article');
+  threadLi.appendChild(firstPost);
+  threadLi.appendChild(secondPost);
+  env.document.body.appendChild(threadLi);
+
+  assert.equal(env.content.getHideTarget(firstPost), firstPost);
+  assert.equal(env.content.getHideTarget(secondPost), secondPost);
+});
+
+test('scanAllPosts does not promote a non-tweet Tailwind text node into a timeline wrapper', () => {
+  const env = createContent();
+  const wrapper = env.document.createElement('div');
+  const bannerText = env.document.createElement('div');
+  bannerText.setAttribute('dir', 'auto');
+  bannerText.className = 'whitespace-pre-wrap';
+  bannerText.textContent = 'Non-tweet header text';
+
+  const post1 = env.document.createElement('div');
+  post1.setAttribute('role', 'article');
+  const post2 = env.document.createElement('div');
+  post2.setAttribute('role', 'article');
+  wrapper.appendChild(bannerText);
+  wrapper.appendChild(post1);
+  wrapper.appendChild(post2);
+  env.document.body.appendChild(wrapper);
+
+  env.content.scanAllPosts();
+  assert.equal(wrapper.hasAttribute('data-xb-processed'), false);
+});
+
+test('page-metrics reads 2026 Relay store records and unwraps retweets/visibility wrappers', () => {
+  const pageMetricsSource = readFileSync(new URL('../page-metrics.js', import.meta.url), 'utf8');
+  const dom = createFakeDom();
+  const posted = [];
+  dom.window.location = { origin: 'https://x.com' };
+  dom.window.postMessage = (data) => posted.push(data);
+
+  const context = vm.createContext(createVmContext({
+    ...dom.globals,
+    window: dom.window,
+    location: dom.window.location,
+  }));
+  vm.runInContext(pageMetricsSource, context, { filename: 'page-metrics.js' });
+
+  const records = new Map([
+    ['Tweet:1', {
+      __typename: 'TweetWithVisibilityResults',
+      tweet: { __ref: 'Tweet:2' },
+    }],
+    ['Tweet:2', {
+      __typename: 'Tweet',
+      counts: { __ref: 'Tweet:2:counts' },
+      core: { __ref: 'Tweet:2:core' },
+    }],
+    ['Tweet:2:counts', { reply_count: 141, favorite_count: 173, retweet_count: 2 }],
+    ['Tweet:2:core', { user_results: { __ref: 'UserResults:1' } }],
+    ['UserResults:1', { result: { __ref: 'User:1' } }],
+    ['User:1', { relationship_counts: { __ref: 'User:1:rel' } }],
+    ['User:1:rel', { followers: 1534, following: 1230 }],
+  ]);
+
+  const relayEnv = {
+    getStore: () => ({
+      getSource: () => ({
+        get: (id) => records.get(id),
+      }),
+    }),
+  };
+
+  const post = dom.document.createElement('div');
+  post.setAttribute('role', 'article');
+  post.setAttribute('data-xb-metrics-req', 'xb-test-token1');
+  post.__reactFiber$test = {
+    memoizedProps: { tweetResults: { result: { __id: 'Tweet:1' } } },
+    return: {
+      memoizedProps: { value: { environment: relayEnv } },
+      return: null,
+    },
+  };
+  dom.document.body.appendChild(post);
+
+  dom.window.dispatchEvent(makeEvent('message', {
+    source: dom.window,
+    data: { channel: 'xb-buddy-metrics', type: 'request', token: 'xb-test-token1' },
+  }));
+
+  assert.equal(posted.length, 1);
+  assert.deepEqual({ ...posted[0].metrics }, {
+    followers: 1534,
+    following: 1230,
+    comments: 141,
+    likes: 173,
+    reposts: 2,
+  });
 });

@@ -614,21 +614,34 @@ function scanAllPosts() {
       processedPosts.add(el);
       continue;
     }
+    // On the 2026 X layout, div[role="article"] wraps an inner <article role="none">
+    // (and quote tweets nest a second <article>). Process only the outermost post node.
+    if (el.parentElement?.closest(allSelectors)) {
+      processedPosts.add(el);
+      continue;
+    }
     totalFound++;
     processPost(el);
   }
 
-  // Fallback: tweet-text elements outside known containers
+  // Fallback: classic tweet-text elements outside known containers. Only use
+  // [data-testid="tweetText"] when walking up — generic Tailwind
+  // [dir="auto"].whitespace-pre-wrap also appears in bios, headers, and cards,
+  // where walking up 8 parents can land on the whole timeline wrapper.
   const postTextNodes = document.querySelectorAll(TWEET_TEXT_SELECTOR);
   for (const textNode of postTextNodes) {
     if (textNode.closest(`[${PROCESSED_ATTR}]`)) continue;
 
     let container = textNode.closest(allSelectors);
-    if (!container) {
+    if (container && container.parentElement?.closest(allSelectors)) {
+      container = container.parentElement.closest(allSelectors);
+    }
+    if (!container && textNode.matches('[data-testid="tweetText"]')) {
       container = textNode;
       for (let i = 0; i < 8; i++) {
         const parent = container.parentElement;
-        if (!parent || parent === document.body) break;
+        if (!parent || parent === document.body || parent.tagName === 'MAIN' || parent.tagName === 'UL') break;
+        if (parent.querySelectorAll(allSelectors).length > 1) break;
         container = parent;
       }
     }
@@ -696,7 +709,21 @@ function getHideTarget(container) {
   // Hide the whole timeline cell so no empty row is left behind.
   const cell = post.closest('div[data-testid="cellInnerDiv"]');
   if (cell && !cell.querySelector(COMPOSER_EDITOR_SELECTOR)) return cell;
-  return post;
+
+  // On the 2026 layout, standalone posts sit inside an <li> row (multi-tweet
+  // threads share one <li> with multiple [role="article"] items, so hide only
+  // the individual article wrapper there).
+  const outerArticle = post.closest('[role="article"]') || post;
+  const li = outerArticle.closest('li');
+  if (
+    li
+    && !li.querySelector(COMPOSER_EDITOR_SELECTOR)
+    && li.querySelectorAll('[role="article"]').length <= 1
+  ) {
+    return li;
+  }
+
+  return outerArticle;
 }
 
 function processPost(container) {
@@ -772,10 +799,13 @@ const ENGAGEMENT_ZERO_LABELS = {
 function scheduleFeedRules(container) {
   if (!enabled || !feedRulesEnabled || feedRules.length === 0) return;
 
-  const article = container.closest('article') || container;
+  const article = container.matches('[role="article"], article, [data-testid="tweet"]')
+    ? container
+    : container.closest('[role="article"], article, [data-testid="tweet"]');
+  if (!article) return;
 
   // Quoted/nested articles are judged together with the outer post.
-  if (article.parentElement?.closest('article')) return;
+  if (article.parentElement?.closest('[role="article"], article, [data-testid="tweet"]')) return;
 
   const generation = rulesGeneration;
 
@@ -880,6 +910,7 @@ function normalizeMetrics(raw) {
 }
 
 function normalizeMetricValue(value) {
+  if (value == null || value === '' || typeof value === 'boolean') return null;
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num) || num < 0) return null;
   return Math.round(num);
